@@ -634,6 +634,13 @@ class BleTransport {
   }
 
   gotStatus(s) {
+    // Krok běhu (stejné kódy jako v Home Assistant): 0 pohotovost, 1 autotest, 2 zapalování, 3 topí, 4 chladne, 6 ventilace.
+    // „Zapnuto“ znamená jen, že topení je aktivní; hoří jen v krocích 1–3. Při dosažení teploty
+    // (Auto Start/Stop) zůstane zapnuté, ale přejde do pohotovosti.
+    const STEP = { 0: "Pohotovost", 1: "Autotest", 2: "Zapalování", 3: "Topí", 4: "Chladne", 5: "Pohotovost", 6: "Ventilace" };
+    s.burning = s.on && [1, 2, 3].includes(s.step);
+    if (s.on) s.stateText = STEP[s.step] ?? `Krok ${s.step}`;
+    else s.stateText = s.step === 4 ? "Chladne" : "Vypnuto";
     if (!s.protocol) s.protocol = this.encrypted ? "Sunster V2.1 (šifrovaně)" : "Sunster CBFF";
     if (!this.gotData) this.log(`Protokol: ${s.protocol}`);
     this.gotData = true; clearTimeout(this.probeTimer);
@@ -994,11 +1001,14 @@ class Bridge {
     $("powerLbl").textContent = s.on ? "VYPNOUT" : "ZAPNOUT";
     $("btnPower").classList.toggle("is-on", s.on);
     $("btnPower").disabled = false;
-    $("dial").classList.toggle("heating", s.on);
+    $("dial").classList.toggle("heating", !!s.burning);
     $("curTemp").textContent = s.cabinTemp != null ? `Aktuální teplota ${s.cabinTemp}${unit}` : "Aktuální teplota –";
     const name = s.stateText ?? STATE_NAMES[s.runStateRaw] ?? (s.on ? "Topí" : "Vypnuto");
     const modeName = { maxheat: " · režim Plus (max)", ventilation: " · jen ventilátor" }[s.mode] || "";
-    $("heatState").textContent = s.on ? `${name} · stupeň ${s.gear != null ? Math.min(10, s.gear) : "–"}${modeName}` : (name === "Vypnuto" ? "" : name);
+    const reached = s.mode === "temperature" && s.targetTemp != null && s.cabinTemp != null && s.cabinTemp >= s.targetTemp;
+    $("heatState").textContent = s.burning ? `${name} · stupeň ${s.gear != null ? Math.min(10, s.gear) : "–"}${modeName}`
+      : s.on ? `${name}${reached || name === "Pohotovost" ? " · teplota dosažena, čeká" : ""}`
+      : (name === "Vypnuto" ? "" : name);
     // Když topení běží, ovladač ukazuje skutečný režim a hodnotu z topení.
     if (!dragging) {
       if (s.on && s.mode === "temperature" && s.targetTemp != null) shown = { mode: "temperature", value: s.targetTemp };
@@ -1178,7 +1188,7 @@ class Bridge {
   const rateFor = (gear) => cfg.minRateLh + (cfg.maxRateLh - cfg.minRateLh) * (Math.max(1, Math.min(10, gear)) - 1) / 9;
   function telemetry(s) {
     const now = Date.now();
-    const burning = s.on && (s.stateText ? s.stateText === "Topí" : true);
+    const burning = s.burning ?? s.on;
     s.fuelRate = burning ? rateFor(s.gear ?? s.level ?? 5) : 0;
     s.heatKw = burning ? 8 * (s.gear ?? s.level ?? 5) / 10 : 0;
     const dtH = lastFuelT ? Math.min(now - lastFuelT, 120e3) / 3600e3 : 0;
@@ -1382,6 +1392,7 @@ class Bridge {
       add(age < 30e3 ? "ok" : age < 120e3 ? "warn" : "bad", "Data z topení", `Poslední stav ${ago(lastData)}` + ((s?.protocol || binfo?.protocol) ? `, protokol ${s?.protocol || binfo?.protocol}.` : "."));
     }
     if (s) {
+      add("ok", "Stav topení", `${s.stateText || (s.on ? "zapnuto" : "vypnuto")} (kódy: stav ${s.runStateRaw ?? "–"}, krok ${s.step ?? "–"}, režim ${s.mode})`);
       add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
       if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", cfg.power === "mains" ? "Napájení (230 V zdroj)" : "Autobaterie",
         `${s.voltage.toFixed(1)} V (varování pod ${cfg.voltMin} V${cfg.power === "mains" ? "" : `, vypnutí pod ${cfg.voltOff} V`})`);
