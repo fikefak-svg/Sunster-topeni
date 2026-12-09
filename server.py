@@ -31,6 +31,7 @@ BRIDGE_TIMEOUT = 15  # s bez zprávy od mostu = offline
 POLL_WAIT = 20       # s, jak dlouho most čeká na povel (long-poll)
 
 lock = threading.Condition()
+STARTED = time.time()
 data = {
     "state": None,
     "bridge_info": None,
@@ -197,8 +198,17 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if url.path == "/api/version":
-            self.send_json({"index": file_version("index.html"), "server": file_version("server.py"),
-                            "source": UPDATE_BASE})
+            out = {"index": file_version("index.html"), "server": file_version("server.py"),
+                   "source": UPDATE_BASE, "started": STARTED * 1000}
+            if "check=1" in (url.query or ""):
+                import hashlib
+                try:
+                    for name, key in (("index.html", "latestIndex"), ("server.py", "latestServer")):
+                        with urllib.request.urlopen(UPDATE_BASE + name + "?t=%d" % time.time(), timeout=15) as r:
+                            out[key] = hashlib.sha1(r.read()).hexdigest()[:8]
+                except OSError as e:
+                    out["checkError"] = str(e)
+            self.send_json(out)
             return
 
         if url.path == "/api/state":
@@ -273,6 +283,14 @@ class Handler(BaseHTTPRequestHandler):
             if "server.py" in changed:
                 print("Aktualizováno, restartuji server…")
                 restart_soon()
+            return
+
+        if url.path == "/api/test-alert":
+            topic = ((data["config"] or {}).get("ntfy") or "").strip()
+            with lock:
+                add_alert({"key": "test", "level": "warn", "title": "Test upozornění",
+                           "msg": "Když tohle vidíš v ntfy, upozornění fungují."})
+            self.send_json({"ok": True, "ntfy": bool(topic)})
             return
 
         if url.path == "/api/alert":

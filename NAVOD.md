@@ -86,6 +86,13 @@ Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklu
 
 ---
 
+## Kontrola
+
+Ikona štítu vlevo nahoře otevře **Kontrolu**: seznam všeho, co jde ověřit (spojení s mostem,
+Bluetooth, čerstvost dat, chyby topení, baterie, těleso, nafta, automatika, upozornění, verze)
+se zelenou / oranžovou / červenou značkou a historii posledních chyb a upozornění.
+Tečka u ikony ukazuje celkový stav. Tlačítko **Poslat testovací upozornění** ověří ntfy.
+
 ## Aktualizace
 
 V **NASTAVENÍ → Aktualizovat aplikaci** (na kterémkoli telefonu) si most stáhne nejnovější

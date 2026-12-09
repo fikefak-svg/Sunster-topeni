@@ -120,13 +120,28 @@
   .alert.warn { background: var(--heat); }
   .alert button { color: #fff; font-size: 18px; width: 36px; height: 36px; flex: none; }
   #logTools { margin-top: 8px; }
+  #btnCheck { position: relative; }
+  #checkDot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: transparent; }
+  #checkDot.warn { background: var(--heat); } #checkDot.bad { background: var(--err); } #checkDot.ok { background: #3fae6a; }
+  .checks, .events { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .checks li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+  .checks li i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 14px; font-weight: 700; }
+  .checks li.ok i { background: #3fae6a; } .checks li.warn i { background: var(--heat); } .checks li.bad i { background: var(--err); } .checks li.off i { background: var(--muted); }
+  .checks b { display: block; font-weight: 600; font-size: 15px; }
+  .checks span { font-size: 13px; color: var(--muted); }
+  .events li { font-size: 14px; padding: 8px 12px; border-radius: 10px; background: var(--bg); }
+  .events li.bad { border-left: 4px solid var(--err); } .events li.warn { border-left: 4px solid var(--heat); }
+  .events time { color: var(--muted); font-size: 12px; margin-right: 6px; }
+  .muted { color: var(--muted); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <span></span>
+    <button class="icon" id="btnCheck" aria-label="Kontrola"><span id="checkDot"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/></svg>
+    </button>
     <div><h1>TOPENÍ SUNSTER</h1><span id="connPill">Odpojeno</span></div>
     <button class="icon" id="btnSettingsTop" aria-label="Nastavení">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16M14.5 5.5l4 4L9 19H5v-4z"/></svg>
@@ -204,6 +219,21 @@
 </nav>
 
 <div id="dim" class="hidden"><div id="dimText"></div></div>
+
+<div class="sheet hidden" id="checkSheet">
+  <div>
+    <h2>Kontrola</h2>
+    <p id="checkSummary">Kontroluji…</p>
+    <ul class="checks" id="checkList"></ul>
+    <div class="row2" style="margin-top:12px">
+      <button class="smallbtn" id="btnTestAlert">Poslat testovací upozornění</button>
+      <button class="smallbtn" id="btnCheckVersion">Zkontrolovat verzi</button>
+    </div>
+    <label>Poslední chyby a upozornění</label>
+    <ul class="events" id="eventList"><li class="muted">Zatím žádné.</li></ul>
+    <button class="closebtn" id="checkClose">Zavřít</button>
+  </div>
+</div>
 
 <div class="sheet hidden" id="sheet">
   <div>
@@ -568,7 +598,8 @@ class BleTransport {
   }
 
   gotStatus(s) {
-    if (!this.gotData) this.log(`Protokol: ${s.protocol || "CBFF"}`);
+    if (!s.protocol) s.protocol = this.encrypted ? "Sunster V2.1 (šifrovaně)" : "Sunster CBFF";
+    if (!this.gotData) this.log(`Protokol: ${s.protocol}`);
     this.gotData = true; clearTimeout(this.probeTimer);
     this.cbStatus("ok", "Připojeno");
     this.rememberState(s);
@@ -969,6 +1000,7 @@ class Bridge {
     t.onState((s) => { render(s); autoTick(); });
     if (t.onServer) t.onServer((j) => {
       applyRemoteCfg(j.config);
+      lastServer = j;
       remoteAutoInfo = j.bridge?.info?.auto || null;
       if (j.bridge?.info?.log) $("log").textContent = "Výpis ze starého telefonu (mostu):\n" + j.bridge.info.log.slice().reverse().join("\n");
       for (const a of j.alerts || []) if (a.t > seenAlert) { seenAlert = a.t; showAlert(a); }
@@ -999,6 +1031,7 @@ class Bridge {
   for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS]) $(f).addEventListener("change", () => saveCfg({ [f]: num($(f).value, DEFAULT_CFG[f]) }));
   $("ntfy").addEventListener("change", () => saveCfg({ ntfy: $("ntfy").value.trim().replace(/[^A-Za-z0-9_-]/g, "") }));
 
+  let lastServer = null;
   let autoLastCmd = 0, thermoWant = null, wakeLock = null, remoteAutoInfo = null, lastAutoText = "";
   const fmtTime = (ms) => new Date(ms).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
   async function keepAwake(on) {
@@ -1113,7 +1146,9 @@ class Bridge {
     if (role === "bridge" && api) api("/api/alert", a).catch(() => {});
   }
   function clearAlertKey(key) { delete lastAlert[key]; }
+  const events = [];
   function showAlert(a) {
+    if (!events.some(e => e.t === a.t && e.key === a.key)) { events.push(a); if (events.length > 30) events.shift(); }
     $("alertText").textContent = `${a.title}: ${a.msg}`;
     $("alertBar").className = "alert" + (a.level === "warn" ? " warn" : "");
     if (navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch {}
@@ -1152,7 +1187,9 @@ class Bridge {
       getConfigVersion: () => cfg.v || 0,
       applyConfig: applyRemoteCfg,
       info: () => ({ heaterConnected: connected && !!state && Date.now() - (state.updatedAt?.getTime?.() || 0) < 60e3,
-        status: pill.text, auto: lastAutoText, log: logLines.slice(-60) }),
+        status: pill.text, auto: lastAutoText, log: logLines.slice(-60),
+        protocol: state?.protocol || null, lastData: state?.updatedAt?.getTime?.() || 0,
+        wakeLock: !!wakeLock, visible: document.visibilityState === "visible" }),
       exec: async (c) => {
         log("povel z hlavního telefonu: " + JSON.stringify(c));
         if (c.action === "refuel") return refuel();
@@ -1203,6 +1240,104 @@ class Bridge {
       if (j.changed.length) setTimeout(() => location.reload(), 4000);
     } finally { $("btnUpdate").disabled = false; }
   }));
+
+  /* ------------------------------ Kontrola ------------------------------ */
+  // Seznam „funguje / nefunguje“ pro všechno, co jde ověřit, a historie chyb.
+  let versionInfo = null;
+  const ago = (ms) => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `před ${s} s` : s < 3600 ? `před ${Math.round(s / 60)} min` : `před ${Math.round(s / 3600)} h`; };
+  function checks() {
+    const out = [], add = (st, title, detail) => out.push({ st, title, detail });
+    const s = state;
+    const binfo = role === "remote" ? lastServer?.bridge?.info : null;
+    if (role === "remote") {
+      if (!lastServer) add("bad", "Spojení s mostem", "Nepodařilo se spojit se starým telefonem. Je zapnutý Tailscale na obou telefonech a běží Termux?");
+      else add("ok", "Spojení s mostem", "Starý telefon odpovídá přes Tailscale.");
+      if (lastServer) {
+        const b = lastServer.bridge || {};
+        add(b.online ? "ok" : "bad", "Stránka mostu", b.online ? "Na starém telefonu je otevřená stránka mostu." : `Stránka mostu neběží (naposledy ${b.lastSeen ? ago(b.lastSeen) : "nikdy"}). Otevři na starém telefonu localhost:8080/#most.`);
+        if (binfo && b.online) add(binfo.visible === false ? "warn" : "ok", "Displej mostu", binfo.visible === false ? "Chrome na starém telefonu je na pozadí, Android ho může uspat. Nech stránku v popředí." : "Stránka je v popředí" + (binfo.wakeLock ? " a drží displej zapnutý." : "."));
+      }
+    } else if (role === "bridge") {
+      add(api ? "ok" : "bad", "Server v Termuxu", "Most mluví se server.py.");
+      add(document.visibilityState === "visible" ? "ok" : "warn", "Stránka v popředí", wakeLock ? "Displej se drží zapnutý." : "Displej se nedrží – zapni Nevypínat obrazovku v Možnostech pro vývojáře.");
+    }
+    const heaterOk = role === "remote" ? !!binfo?.heaterConnected : connected && !!s;
+    const lastData = role === "remote" ? (binfo?.lastData || 0) : (s?.updatedAt?.getTime?.() || 0);
+    if (role !== "remote" && !connected) add("bad", "Bluetooth s topením", "Nepřipojeno – klepni na PŘIPOJIT.");
+    else if (!lastData) add("bad", "Data z topení", "Zatím žádná data. Zavři originální appku Sunster a zkontroluj PIN a MAC.");
+    else {
+      const age = Date.now() - lastData;
+      add(age < 30e3 ? "ok" : age < 120e3 ? "warn" : "bad", "Data z topení", `Poslední stav ${ago(lastData)}` + ((s?.protocol || binfo?.protocol) ? `, protokol ${s?.protocol || binfo?.protocol}.` : "."));
+    }
+    if (s) {
+      add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
+      if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", "Baterie", `${s.voltage.toFixed(1)} V (hranice ${cfg.voltMin} V)`);
+      if (s.caseTemp != null) add(s.caseTemp > cfg.caseMax ? "bad" : s.caseTemp > cfg.caseMax - 20 ? "warn" : "ok", "Teplota tělesa", `${Math.round(s.caseTemp)} °C (hranice ${cfg.caseMax} °C)`);
+      if (s.co != null) add(s.co > cfg.coMax ? "bad" : "ok", "Oxid uhelnatý", `${s.co} ppm`);
+      if (s.cabinTemp != null && (s.cabinTemp < -40 || s.cabinTemp > 60)) add("warn", "Čidlo teploty", `Hlásí ${s.cabinTemp} °C, to vypadá divně.`);
+      add(s.fuelLeft == null ? "warn" : s.fuelLeft <= cfg.fuelStopL ? "bad" : s.fuelLeft <= cfg.fuelWarnL ? "warn" : "ok", "Nafta (odhad)",
+        s.fuelLeft == null ? "Neznámá – po natankování klepni na Natankováno." : `Zbývá ~${s.fuelLeft.toFixed(1)} L z ${cfg.tankL} L.`);
+    }
+    const autoOn = cfg.thEnabled || cfg.cyEnabled;
+    add(autoOn ? "ok" : "off", "Automatika", autoOn ? (role === "remote" ? (remoteAutoInfo || "Zapnutá, běží na mostu.") : (lastAutoText || "Zapnutá.")) : "Vypnutá.");
+    if (role !== "ble") add(cfg.ntfy ? "ok" : "warn", "Upozornění do mobilu", cfg.ntfy ? `ntfy téma nastavené. Ověř tlačítkem dole.` : "Není nastavené téma ntfy – upozornění uvidíš jen na stránce.");
+    if (versionInfo) {
+      if (versionInfo.checkError) add("warn", "Verze", "Nepodařilo se zjistit verzi na GitHubu: " + versionInfo.checkError);
+      else if (versionInfo.latestIndex) {
+        const fresh = versionInfo.latestIndex === versionInfo.index && versionInfo.latestServer === versionInfo.server;
+        add(fresh ? "ok" : "warn", "Verze", fresh ? `Nejnovější (${versionInfo.index}).` : `Je novější verze (${versionInfo.latestIndex}) – klepni na Aktualizovat aplikaci.`);
+      }
+    }
+    return out;
+  }
+  const ICON = { ok: "✓", warn: "!", bad: "✕", off: "–" };
+  function renderChecks() {
+    const list = checks();
+    const bad = list.filter(c => c.st === "bad").length, warn = list.filter(c => c.st === "warn").length;
+    $("checkDot").className = bad ? "bad" : warn ? "warn" : "ok";
+    if ($("checkSheet").classList.contains("hidden")) return;
+    $("checkSummary").textContent = bad ? `${bad} problém${bad > 1 ? "y" : ""} – podívej se na červené řádky.` : warn ? "Funguje, ale něco by chtělo pozornost." : "Všechno funguje.";
+    $("checkList").innerHTML = "";
+    for (const c of list) {
+      const li = document.createElement("li"); li.className = c.st;
+      const i = document.createElement("i"); i.textContent = ICON[c.st];
+      const d = document.createElement("div"), b = document.createElement("b"), sp = document.createElement("span");
+      b.textContent = c.title; sp.textContent = c.detail; d.append(b, sp); li.append(i, d);
+      $("checkList").append(li);
+    }
+    const ev = [...(lastServer?.alerts || []), ...events].filter((a, i, arr) => arr.findIndex(x => x.t === a.t && x.key === a.key) === i)
+      .sort((a, b) => b.t - a.t).slice(0, 20);
+    $("eventList").innerHTML = "";
+    if (!ev.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = "Zatím žádné."; $("eventList").append(li); }
+    for (const a of ev) {
+      const li = document.createElement("li"); li.className = a.level === "bad" ? "bad" : "warn";
+      const tm = document.createElement("time");
+      tm.textContent = new Date(a.t).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+      li.append(tm, document.createTextNode(`${a.title}: ${a.msg}`));
+      $("eventList").append(li);
+    }
+  }
+  async function checkVersion() {
+    if (role === "ble") return;
+    try {
+      const base = role === "remote" ? ($("serverUrl").value || "").replace(/\/$/, "") : "";
+      versionInfo = await (await fetch(base + "/api/version?check=1", { headers: $("token").value ? { "X-Token": $("token").value } : {} })).json();
+    } catch (e) { versionInfo = { checkError: e.message }; }
+    renderChecks();
+  }
+  $("btnCheck").addEventListener("click", () => { $("checkSheet").classList.remove("hidden"); renderChecks(); checkVersion(); });
+  $("checkClose").addEventListener("click", () => $("checkSheet").classList.add("hidden"));
+  $("checkSheet").addEventListener("click", (e) => { if (e.target === $("checkSheet")) $("checkSheet").classList.add("hidden"); });
+  $("btnCheckVersion").addEventListener("click", checkVersion);
+  $("btnTestAlert").addEventListener("click", () => safe(async () => {
+    if (role === "ble") { alert("test", "warn", "Test upozornění", "Upozornění na stránce fungují.", 0); renderChecks(); return; }
+    const j = await api("/api/test-alert", {});
+    $("btnTestAlert").textContent = j.ntfy ? "Odesláno – koukni do ntfy" : "Odesláno jen na stránku (ntfy není nastavené)";
+    setTimeout(() => $("btnTestAlert").textContent = "Poslat testovací upozornění", 4000);
+    setTimeout(renderChecks, 2500);
+  }));
+  setInterval(renderChecks, 5000);
+  setTimeout(renderChecks, 1500);
 
   /* -------------------- Ztlumený displej pro most (proti vypálení) -------------------- */
   function updateDim() {
