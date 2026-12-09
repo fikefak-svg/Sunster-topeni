@@ -579,15 +579,16 @@ class BleTransport {
       if (!this.encrypted) { this.log("AA77 → Sunster V2.1, posílám PIN"); this.sendHandshake(); }
       return;
     }
+    // Šifrovaná data můžou náhodou začínat CB FF (záleží na MAC), proto vždy zkusit i dešifrovat
+    // a vzít variantu s platným součtem, případně s rozumnými hodnotami (jako diesel-heater-ble).
     let pkt = null;
-    if (SunsterProtocol.isValidFeaa(raw) || (raw[0] === 0xCB && raw[1] === 0xFF)) pkt = raw;
-    else if (this.macKey) {
-      const dec = SunsterProtocol.crypt(raw, this.macKey);
-      if (SunsterProtocol.isValidFeaa(dec) || (dec[0] === 0xCB && dec[1] === 0xFF)) {
-        pkt = dec;
-        if (!this.encrypted) { this.encrypted = true; this.sendHandshake(); }
-      }
-    }
+    const dec = this.macKey ? SunsterProtocol.crypt(raw, this.macKey) : null;
+    const plausible = (x) => x.length < 46 || !SunsterProtocol.suspect(SunsterProtocol.parseStatus(x));
+    if (SunsterProtocol.isValidFeaa(raw)) pkt = raw;
+    else if (dec && SunsterProtocol.isValidFeaa(dec)) pkt = dec;
+    else if (raw[0] === 0xCB && raw[1] === 0xFF && plausible(raw)) pkt = raw;
+    else if (dec && dec[0] === 0xCB && dec[1] === 0xFF && plausible(dec)) pkt = dec;
+    if (pkt && pkt === dec && !this.encrypted) { this.encrypted = true; this.sendHandshake(); }
     if (!pkt) { this.log("  neznámý formát"); return; }
     this.family = "cbff";
     if (pkt !== raw) this.log(`  dešifr.: ${hex(pkt)}`);
@@ -920,7 +921,8 @@ class Bridge {
     $("dial").classList.toggle("heating", s.on);
     $("curTemp").textContent = s.cabinTemp != null ? `Aktuální teplota ${s.cabinTemp}${unit}` : "Aktuální teplota –";
     const name = s.stateText ?? STATE_NAMES[s.runStateRaw] ?? (s.on ? "Topí" : "Vypnuto");
-    $("heatState").textContent = s.on ? `${name} · stupeň ${s.gear ?? "–"}` : (name === "Vypnuto" ? "" : name);
+    const modeName = { maxheat: " · režim Plus (max)", ventilation: " · jen ventilátor" }[s.mode] || "";
+    $("heatState").textContent = s.on ? `${name} · stupeň ${s.gear != null ? Math.min(10, s.gear) : "–"}${modeName}` : (name === "Vypnuto" ? "" : name);
     // Když topení běží, ovladač ukazuje skutečný režim a hodnotu z topení.
     if (!dragging) {
       if (s.on && s.mode === "temperature" && s.targetTemp != null) shown = { mode: "temperature", value: s.targetTemp };
