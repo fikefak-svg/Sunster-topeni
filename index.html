@@ -201,9 +201,9 @@
 
   <div class="cards">
     <div class="card">
-      <div class="cardhead"><div><div class="t">Termostat</div><div class="d">do teploty</div></div>
+      <div class="cardhead"><div><div class="t">Termostat</div><div class="d">zapne pod, vypne nad</div></div>
         <label class="tog"><input type="checkbox" id="thEnabled" aria-label="Termostat"><i></i></label></div>
-      <div class="opts" id="thOpts"><div><label for="thHyst">Rozdíl (°C)</label><input id="thHyst" inputmode="numeric" value="2"></div></div>
+      <div class="opts three" id="thOpts"><div><label for="thOn">Zapnout pod (°C)</label><input id="thOn" inputmode="decimal" value="20"></div><div><label for="thOff">Vypnout nad (°C)</label><input id="thOff" inputmode="decimal" value="25"></div><div><label for="thLevel">Výkon</label><select id="thLevel"><option value="0">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></div></div>
     </div>
     <div class="card">
       <div class="cardhead"><div><div class="t">Cyklus</div><div class="d">opakovat</div></div>
@@ -309,6 +309,7 @@
       <div><label for="coMax">CO max (ppm)</label><input id="coMax" inputmode="numeric"></div>
       <div><label for="maxRateLh">Spotřeba na stupeň 10 (L/h)</label><input id="maxRateLh" inputmode="decimal"></div>
     </div>
+    <label class="chk"><input type="checkbox" id="flameGuard" checked> Hlídat zhasnutí plamene a opakované zapalování (při problému vypne)</label>
     <label for="ntfy">Upozornění do mobilu přes ntfy (téma)</label>
     <input id="ntfy" autocomplete="off" placeholder="např. topeni-k8x3q7 (nech prázdné = vypnuto)">
     <p>Nainstaluj si na hlavní telefon aplikaci <b>ntfy</b> (zdarma) a přihlas se k odběru stejného tématu. Most pak pošle upozornění, i když máš stránku zavřenou. Téma si vymysli dlouhé a nesmyslné, kdo ho zná, upozornění uvidí.</p>
@@ -850,12 +851,13 @@ class Bridge {
 
   /* ---------------- Nastavení automatiky a předvoleb (sdílené s mostem) --------------- */
   const DEFAULT_CFG = { v: 0, mode: "temperature", temperature: 22, level: 7,
-    thEnabled: false, thHyst: 2, cyEnabled: false, cyEvery: 2, cyFor: 30, cyAnchor: 0,
+    thEnabled: false, thOn: 20, thOff: 25, thLevel: 0, cyEnabled: false, cyEvery: 2, cyFor: 30, cyAnchor: 0,
     tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
     caseMax: 260, voltMin: 12.0, voltOff: 11.6, coMax: 50, ntfy: "", power: "battery",
-    winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5 };
-  const NUM_FIELDS = ["tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
-  const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled"];
+    winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5,
+    flameGuard: true };
+  const NUM_FIELDS = ["thLevel", "tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
+  const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled", "flameGuard"];
   const TEXT_FIELDS = ["winFrom", "winTo", "power"];
   let cfg = { ...DEFAULT_CFG };
   try { Object.assign(cfg, JSON.parse(store.get("cfg", "{}"))); } catch {}
@@ -951,7 +953,7 @@ class Bridge {
   function syncCfgUi() {
     if (!dragging && !state?.on) { shown = { mode: cfg.mode, value: cfg[cfg.mode] }; drawDial(); }
     $("thEnabled").checked = !!cfg.thEnabled; $("cyEnabled").checked = !!cfg.cyEnabled;
-    for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS, ...TEXT_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
+    for (const f of ["thOn", "thOff", "cyEvery", "cyFor", ...NUM_FIELDS, ...TEXT_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
     for (const f of BOOL_FIELDS) $(f).checked = !!cfg[f];
     $("winDesc").textContent = cfg.winInvert ? "netopit v čase" : "topit jen v čase";
     $("voltOffBox").classList.toggle("hidden", cfg.power === "mains");
@@ -1023,7 +1025,7 @@ class Bridge {
     }
     if (role !== "remote") telemetry(s);
     // Cíl termostatu = teplota nastavená v topení (když ji topení hlásí). Synchronizuje jen most / přímý telefon.
-    if (role !== "remote" && s.on && s.mode === "temperature" && s.targetTemp != null && !dragging && s.targetTemp !== cfg.temperature) {
+    if (role !== "remote" && !cfg.thEnabled && s.on && s.mode === "temperature" && s.targetTemp != null && !dragging && s.targetTemp !== cfg.temperature) {
       log(`cílová teplota z topení: ${s.targetTemp} °C`);
       saveCfg({ temperature: s.targetTemp });
     }
@@ -1086,14 +1088,20 @@ class Bridge {
   });
 
   /* ----------------------------- Automatika ----------------------------- */
-  // Termostat: cíl = teplota z ovladače. Topí v režimu z ovladače, vypne při cíli,
-  // znovu zapne, když teplota klesne o „Zapne o (°C) níž“.
+  // Termostat: zapne, když teplota klesne pod „Zapnout pod“, vypne nad „Vypnout nad“.
   // Cyklus: od zapnutí topí vždy „Na (min)“ na začátku každých „Každé (h)“. Obojí lze kombinovat.
   // V roli „remote“ se jen mění nastavení, rozhoduje most.
   $("thEnabled").addEventListener("change", () => saveCfg({ thEnabled: $("thEnabled").checked }));
   $("cyEnabled").addEventListener("change", () =>
     saveCfg({ cyEnabled: $("cyEnabled").checked, cyAnchor: $("cyEnabled").checked ? Date.now() : cfg.cyAnchor }));
-  for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS]) $(f).addEventListener("change", () => saveCfg({ [f]: num($(f).value, DEFAULT_CFG[f]) }));
+  for (const f of ["cyEvery", "cyFor", ...NUM_FIELDS]) $(f).addEventListener("change", () => saveCfg({ [f]: num($(f).value, DEFAULT_CFG[f]) }));
+  // Termostat: zapnout pod / vypnout nad. „Vypnout“ musí být aspoň o 0,5 °C výš.
+  for (const f of ["thOn", "thOff"]) $(f).addEventListener("change", () => {
+    let on = num($("thOn").value, cfg.thOn), off = num($("thOff").value, cfg.thOff);
+    on = Math.max(0, Math.min(35, on)); off = Math.max(1, Math.min(36, off));
+    if (off < on + 0.5) { if (f === "thOn") off = on + 0.5; else on = off - 0.5; }
+    thermoWant = null; saveCfg({ thOn: on, thOff: off });
+  });
   for (const f of BOOL_FIELDS) $(f).addEventListener("change", () => saveCfg({ [f]: $(f).checked }));
   for (const f of TEXT_FIELDS) $(f).addEventListener("change", () => saveCfg({ [f]: $(f).value }));
   $("ntfy").addEventListener("change", () => saveCfg({ ntfy: $("ntfy").value.trim().replace(/[^A-Za-z0-9_-]/g, "") }));
@@ -1134,19 +1142,28 @@ class Bridge {
       why.push(inRun ? `cyklus topí do ${fmtTime(start + dur)}` : `další start v ${fmtTime(start + every)}`);
     }
     if (cfg.thEnabled) {
-      const target = cfg.temperature, hyst = Math.max(0.5, num(cfg.thHyst, 2));
+      const lo = num(cfg.thOn, 20), hi = num(cfg.thOff, 25);
       const cab = state?.cabinTemp;
       if (cab != null) {
-        if (cab >= target) thermoWant = false;
-        else if (cab <= target - hyst) thermoWant = true;
+        if (cab >= hi) thermoWant = false;
+        else if (cab < lo) thermoWant = true;
         else if (thermoWant === null) thermoWant = !!state.on;
       }
       want = want && thermoWant !== false;
-      why.push(cab == null ? `cíl ${target} °C` : thermoWant === false ? `${target} °C dosaženo, zapne pod ${target - hyst} °C` : `topí do ${target} °C`);
+      why.push(cab == null ? `termostat ${lo}–${hi} °C` : thermoWant === false ? `${cab} °C, zapne pod ${lo} °C` : `topí do ${hi} °C (teď ${cab} °C)`);
     }
     return { active: true, want, why: why.join(" · ") };
   }
 
+  // Termostat: Výkon 1–10 = topí pevným stupněm. Auto = režim Teplota s cílem „Vypnout nad“,
+  // výkon si pak řídí topení samo (čím dál od cíle, tím víc).
+  function startArgs() {
+    if (cfg.thEnabled) {
+      const lv = Math.round(num(cfg.thLevel, 0));
+      return lv >= 1 ? ["level", Math.min(10, lv)] : ["temperature", Math.min(36, Math.ceil(num(cfg.thOff, 25)))];
+    }
+    return [cfg.mode, cfg[cfg.mode]];
+  }
   async function autoTick(force) {
     const info = $("autoInfo");
     if (role === "remote") {
@@ -1178,10 +1195,18 @@ class Bridge {
     if (!d.active) { info.textContent = "Automatika je vypnutá."; return; }
     if (!connected || !state) { info.textContent = "Automatika čeká na připojení. " + d.why; return; }
     info.textContent = "Automatika: " + d.why;
+    // Termostat topí, ale s jiným výkonem / cílem, než je nastaveno → srovnat.
+    if (state.on && d.want && cfg.thEnabled && !frostActive && Date.now() - autoLastCmd > 15e3) {
+      const [m, v] = startArgs();
+      if (m !== state.mode || (m === "level" ? state.level !== v : state.targetTemp !== v)) {
+        autoLastCmd = Date.now(); log(`termostat: nastavuji ${m === "level" ? "výkon " + v : "cíl " + v + " °C"}`);
+        await safe(() => t.start(m, v)); return;
+      }
+    }
     if (state.on === d.want || (!force && Date.now() - autoLastCmd < 60e3)) return;
     autoLastCmd = Date.now();
     log(`automatika: ${d.want ? "zapínám" : "vypínám"} (${d.why})`);
-    await safe(() => d.want ? t.start(cfg.mode, cfg[cfg.mode]) : t.power(false));
+    await safe(() => d.want ? t.start(...startArgs()) : t.power(false));
   }
   setInterval(() => autoTick(), 15e3);
 
@@ -1280,7 +1305,31 @@ class Bridge {
   }
   $("alertClose").addEventListener("click", () => $("alertBar").classList.add("hidden"));
 
+  /* Hlídání plamene (možná došla nafta):
+   * 1) topení tvrdí, že hoří (krok 2–3), ale těleso za poslední 3 min spadlo o 40 °C a víc,
+   * 2) topení zapaluje 3× během 20 minut (běžně jednou na start).
+   * V obou případech upozornit a vypnout, ať svíčka nezapaluje naprázdno. */
+  const flameHist = [], ignitions = [];
+  let lastStep = null;
+  function checkFlame(s) {
+    const now = Date.now();
+    if (s.step === 2 && lastStep !== 2) ignitions.push(now);
+    lastStep = s.step;
+    while (ignitions.length && now - ignitions[0] > 20 * 60e3) ignitions.shift();
+    if (s.caseTemp != null) flameHist.push({ t: now, c: s.caseTemp, burning: !!s.burning });
+    while (flameHist.length && now - flameHist[0].t > 3 * 60e3) flameHist.shift();
+    if (!cfg.flameGuard || !s.on) return;
+    const max = Math.max(...flameHist.filter(h => h.burning).map(h => h.c));
+    if (s.burning && s.step === 3 && Number.isFinite(max) && max - s.caseTemp >= 40) {
+      alert("flame", "bad", "Plamen zhasl", `těleso spadlo z ${Math.round(max)} na ${Math.round(s.caseTemp)} °C – možná došla nafta, vypínám`, 30);
+      stopAutomation(); safe(() => t.power(false)); flameHist.length = 0;
+    } else if (ignitions.length >= 3) {
+      alert("ignite", "bad", "Opakované zapalování", `${ignitions.length}× za 20 min – možná došla nafta nebo vzduch v palivu, vypínám`, 30);
+      stopAutomation(); safe(() => t.power(false)); ignitions.length = 0;
+    }
+  }
   function checkAlerts(s) {
+    checkFlame(s);
     if (s.fuelLeft != null) {
       if (s.fuelLeft <= cfg.fuelStopL) {
         alert("fuelstop", "bad", "Dochází nafta", `zbývá ~${s.fuelLeft.toFixed(1)} L, topení vypínám`);
@@ -1406,6 +1455,7 @@ class Bridge {
       add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
       if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", cfg.power === "mains" ? "Napájení (230 V zdroj)" : "Autobaterie",
         `${s.voltage.toFixed(1)} V (varování pod ${cfg.voltMin} V${cfg.power === "mains" ? "" : `, vypnutí pod ${cfg.voltOff} V`})`);
+      add(cfg.flameGuard ? "ok" : "off", "Hlídání plamene", cfg.flameGuard ? `Zapnuté. Zapalování za 20 min: ${ignitions.length}×.` : "Vypnuté (Nastavení → Hlídání).");
       if (cfg.frostEnabled) add("ok", "Proti mrazu", `Hlídá ${cfg.frostTemp} °C` + (frostActive ? ", právě topí." : "."));
       if (s.caseTemp != null) add(s.caseTemp > cfg.caseMax ? "bad" : s.caseTemp > cfg.caseMax - 20 ? "warn" : "ok", "Teplota tělesa", `${Math.round(s.caseTemp)} °C (hranice ${cfg.caseMax} °C)`);
       if (s.co != null) add(s.co > cfg.coMax ? "bad" : "ok", "Oxid uhelnatý", `${s.co} ppm`);
