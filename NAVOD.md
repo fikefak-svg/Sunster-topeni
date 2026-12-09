@@ -36,7 +36,7 @@ U `termux-setup-storage` povol přístup k souborům.
 Stáhni aplikaci z GitHubu (jen poprvé, dál stačí tlačítko „Aktualizovat aplikaci“):
 
 ```
-mkdir -p ~/storage/downloads/sunster && cd ~/storage/downloads/sunster
+mkdir -p ~/sunster && cd ~/sunster
 curl -fLO https://raw.githubusercontent.com/fikefak-svg/Sunster-topeni/main/index.html
 curl -fLO https://raw.githubusercontent.com/fikefak-svg/Sunster-topeni/main/server.py
 ```
@@ -45,7 +45,7 @@ Pak (a stejně tak po každém restartu telefonu):
 
 ```
 termux-wake-lock
-python ~/storage/downloads/sunster/server.py --token TVUJKOD
+python ~/sunster/server.py --token TVUJKOD
 ```
 
 Místo `TVUJKOD` si vymysli vlastní heslo. Bez něj by mohl topení ovládat kdokoli ve stejné Wi-Fi.
