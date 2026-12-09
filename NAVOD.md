@@ -88,6 +88,11 @@ Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklu
 
 ## Další funkce
 
+- **Termostat:** zapne, když teplota klesne pod „Zapnout pod“, a vypne až nad „Vypnout nad“ (třeba 20 → 25 °C).
+  *Výkon Auto* = topení dostane cíl „Vypnout nad“ a výkon si řídí samo (daleko od cíle naplno, u cíle ubírá).
+  *Výkon 1–10* = topí pořád tímhle stupněm, dokud nedosáhne „Vypnout nad“.
+- **Hlídání plamene** (Nastavení → Hlídání): když těleso při hoření spadne o 40 °C a víc během 3 minut,
+  nebo se topení za 20 minut zapaluje 3×, nejspíš došla nafta nebo je vzduch v palivu – upozorní a vypne.
 - **Časové okno:** topí jen v nastaveném čase (třeba 22:00–6:00), nebo s „naopak netopit“ v tu dobu netopí.
   Samo o sobě topí celé okno; s termostatem nebo cyklem jen tehdy, když to dovolí i ony.
 - **Proti mrazu:** když teplota klesne pod nastavenou hodnotu, topení se zapne i při vypnuté automatice
