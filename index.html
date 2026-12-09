@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eceff2">
+<title>Topení Sunster</title>
+<meta name="claude:search" content="Mobilní ovládání naftového topení přes Bluetooth. Velký kulatý ovladač pro nastavení teploty nebo výkonu, tlačítko zapnout, aktuální teplota v místnosti a napětí baterie. Automatika: termostat a opakovaný cyklus topení. Čisté světlé rozhraní ve stylu termostatu.">
+<style>
+  /* VOICE: klidný domácí termostat, žádné technické menu
+     IDEA: otočný knoflík na topení – jedna velká věc, kterou se dá točit
+     PICTURE: kruhový ovladač s obloukem, uprostřed cílová hodnota
+     COLOUR/TYPE: světle šedá, petrolejová modrá, oranžová když topí; Barlow Condensed na čísla + Inter
+     LAYOUT: hlavička, ovladač, přepínač režimu, karty automatiky, spodní lišta */
+  @import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Inter:wght@400;500;600&display=swap");
+  :root { color-scheme: light dark;
+    --bg: light-dark(#e9edf0, #15191d); --bg2: light-dark(#dfe5e9, #1b2025);
+    --card: light-dark(#ffffff, #222830); --ink: light-dark(#37474f, #e6ebef); --muted: light-dark(#8a979f, #8c98a2);
+    --ring: light-dark(#d6dde1, #2c343c); --knob: light-dark(#f7f8f9, #2a313a);
+    --acc: #1e9ac4; --heat: #ef7d32; --err: #d9534f; --soft: light-dark(#e3f2f8, #19323d); }
+  :root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body { background: linear-gradient(var(--bg), var(--bg2)); min-height: 100vh; color: var(--ink);
+    font: 16px/1.45 Inter, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 480px; margin: 0 auto; padding: 0 16px calc(120px + env(safe-area-inset-bottom)); }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .hidden { display: none !important; }
+
+  header { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: calc(14px + env(safe-area-inset-top)) 0 4px; }
+  header h1 { margin: 0; text-align: center; font: 600 28px/1.05 "Barlow Condensed", sans-serif; letter-spacing: .5px; }
+  #connPill { display: block; text-align: center; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  #connPill.ok { color: var(--acc); } #connPill.busy { color: var(--heat); } #connPill.err { color: var(--err); }
+  .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; }
+  .icon svg { width: 26px; height: 26px; }
+
+  .notice { background: #fff4e5; color: #8a5300; border-radius: 14px; padding: 10px 14px; font-size: 14px; margin: 8px 0; }
+
+  .dialwrap { position: relative; width: min(84vw, 340px); aspect-ratio: 1; margin: 18px auto 6px; touch-action: none; user-select: none; }
+  .dialwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .face { position: absolute; inset: 15%; border-radius: 50%; display: grid; place-content: center; text-align: center;
+    background: radial-gradient(circle at 40% 30%, var(--knob), light-dark(#e8ecef, #20262d));
+    box-shadow: 0 18px 30px light-dark(rgba(60,80,95,.22), rgba(0,0,0,.45)), inset 0 2px 0 light-dark(#fff, rgba(255,255,255,.05)); }
+  .big { font: 600 clamp(64px, 22vw, 96px)/1 "Barlow Condensed", sans-serif; display: flex; align-items: flex-start; justify-content: center; }
+  .big small { font-size: .36em; margin-top: .18em; margin-left: 2px; }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 6px; }
+  .heatstate { font-size: 13px; font-weight: 600; color: var(--heat); min-height: 18px; margin-top: 2px; }
+  #arc { transition: stroke .3s; }
+  .dialwrap.heating #arc, .dialwrap.heating #knobDot { stroke: var(--heat); }
+  .dialwrap.heating #knobDot { fill: var(--heat); }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-radius: 999px; padding: 4px; width: min(100%, 300px); margin: 10px auto 18px;
+    box-shadow: 0 2px 10px light-dark(rgba(60,80,95,.08), rgba(0,0,0,.3)); }
+  .seg button { padding: 10px; border-radius: 999px; font-weight: 500; color: var(--muted); min-height: 44px; }
+  .seg button.on { background: var(--acc); color: #fff; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--card); border-radius: 16px; padding: 10px 12px; }
+  .stat b { display: block; font: 600 22px/1.1 "Barlow Condensed", sans-serif; white-space: nowrap; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .stat.err b { color: var(--err); }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: var(--card); border-radius: 22px; padding: 16px; box-shadow: 0 2px 10px light-dark(rgba(60,80,95,.06), rgba(0,0,0,.25)); }
+  .card.wide { grid-column: 1 / -1; }
+  .cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cardhead .t { font-size: 18px; font-weight: 500; line-height: 1.15; }
+  .cardhead .d { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .tog { position: relative; width: 56px; height: 32px; flex: none; }
+  .tog input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .tog i { position: absolute; inset: 0; border-radius: 999px; background: var(--ring); transition: background .2s; }
+  .tog i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .2s; }
+  .tog input:checked + i { background: var(--acc); }
+  .tog input:checked + i::after { transform: translateX(24px); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .opts label { font-size: 12px; color: var(--muted); display: block; }
+  input { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--ring); border-radius: 12px; padding: 10px; min-height: 44px; }
+  #autoInfo { font-size: 14px; color: var(--muted); margin: 12px 4px 0; }
+  #autoInfo.active { color: var(--heat); font-weight: 500; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(3, 1fr); box-shadow: 0 -2px 16px light-dark(rgba(60,80,95,.08), rgba(0,0,0,.35)); z-index: 5; }
+  nav button { display: grid; justify-items: center; gap: 4px; font-size: 14px; font-weight: 500; letter-spacing: .3px; }
+  nav .ci { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--acc); transition: background .2s, color .2s; }
+  nav .ci svg { width: 28px; height: 28px; }
+  #btnPower.is-on .ci { background: var(--heat); color: #fff; }
+  #btnConnect.connected .ci { background: var(--acc); color: #fff; }
+
+  .sheet { position: fixed; inset: 0; background: rgba(20,30,40,.45); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--card); width: 100%; max-width: 520px; margin: 0 auto; border-radius: 24px 24px 0 0; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); max-height: 88vh; overflow: auto; }
+  .sheet h2 { margin: 0 0 8px; font: 600 26px/1.05 "Barlow Condensed", sans-serif; }
+  .sheet label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  .sheet p { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .radio { display: grid; gap: 6px; }
+  .radio label { display: flex; gap: 10px; align-items: center; color: var(--ink); font-size: 15px; margin: 0; padding: 10px; border: 1px solid var(--ring); border-radius: 12px; }
+  .radio input { width: 20px; min-height: 0; accent-color: var(--acc); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .closebtn { width: 100%; margin-top: 16px; background: var(--acc); color: #fff; border-radius: 14px; padding: 14px; font-weight: 600; }
+  #log { font: 12px/1.35 ui-monospace, Menlo, monospace; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin-top: 8px; }
+  .notice.bridge { background: var(--soft); color: var(--ink); display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  .notice.bridge button { background: var(--acc); color: #fff; border-radius: 10px; padding: 8px 12px; min-height: 40px; font-size: 14px; flex: none; }
+  #dim { position: fixed; inset: 0; background: #000; z-index: 20; }
+  #dimText { position: absolute; color: #555; font-size: 14px; line-height: 1.5; white-space: pre; transition: top 1s, left 1s; }
+  .stats { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .stat.warn b { color: var(--heat); } .stat.bad b { color: var(--err); }
+  .tank { margin-top: 12px; }
+  .bar { height: 10px; border-radius: 99px; background: var(--ring); margin-top: 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--acc); border-radius: 99px; transition: width .4s; }
+  .bar i.low { background: var(--err); }
+  .opts.three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .smallbtn { background: var(--soft); color: var(--acc); border-radius: 12px; padding: 10px 14px; font-weight: 600; font-size: 14px; min-height: 44px; flex: none; }
+  .alert { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--err); color: #fff; border-radius: 14px; padding: 12px 14px; margin: 8px 0; font-weight: 500; }
+  .alert.warn { background: var(--heat); }
+  .alert button { color: #fff; font-size: 18px; width: 36px; height: 36px; flex: none; }
+  #logTools { margin-top: 8px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span></span>
+    <div><h1>TOPENÍ SUNSTER</h1><span id="connPill">Odpojeno</span></div>
+    <button class="icon" id="btnSettingsTop" aria-label="Nastavení">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16M14.5 5.5l4 4L9 19H5v-4z"/></svg>
+    </button>
+  </header>
+
+  <div id="bridgeBar" class="notice bridge hidden"><span>Tohle je <b>most</b>. Nech stránku otevřenou a telefon na nabíječce.</span> <button id="btnDim">Ztlumit displej</button></div>
+  <div id="alertBar" class="alert hidden"><span id="alertText"></span><button id="alertClose" aria-label="Zavřít">✕</button></div>
+  <div id="noBle" class="notice hidden">Tady Bluetooth nefunguje. Otevři stránku v Chrome na Androidu přes https, nebo v Nastavení přepni na Server.</div>
+
+  <div class="dialwrap" id="dial" role="slider" tabindex="0" aria-label="Nastavená hodnota">
+    <svg viewBox="0 0 300 300" aria-hidden="true">
+      <path id="track" fill="none" stroke="var(--ring)" stroke-width="10" stroke-linecap="round"/>
+      <path id="arc" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round"/>
+      <circle id="knobDot" r="17" fill="var(--acc)" stroke="#fff" stroke-width="5"/>
+    </svg>
+    <div class="face">
+      <div class="big" id="targetVal">22<small>°C</small></div>
+      <div class="sub" id="curTemp">Aktuální teplota –</div>
+      <div class="heatstate" id="heatState"></div>
+    </div>
+  </div>
+
+  <div class="seg" role="tablist">
+    <button id="modeTemp" class="on">Teplota</button>
+    <button id="modeLevel">Výkon</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat" id="voltBox"><b id="mVolt">–</b><span>Baterie</span></div>
+    <div class="stat" id="caseBox"><b id="mCase">–</b><span>Těleso</span></div>
+    <div class="stat" id="errBox"><b id="mError">OK</b><span id="mState">Stav</span></div>
+    <div class="stat" id="fuelBox"><b id="mFuel">–</b><span>Nafta (odhad)</span></div>
+    <div class="stat"><b id="mRate">–</b><span>Spotřeba (odhad)</span></div>
+    <div class="stat"><b id="mKw">–</b><span>Topný výkon (odhad)</span></div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="cardhead"><div><div class="t">Termostat</div><div class="d">do teploty</div></div>
+        <label class="tog"><input type="checkbox" id="thEnabled" aria-label="Termostat"><i></i></label></div>
+      <div class="opts" id="thOpts"><div><label for="thHyst">Rozdíl (°C)</label><input id="thHyst" inputmode="numeric" value="2"></div></div>
+    </div>
+    <div class="card">
+      <div class="cardhead"><div><div class="t">Cyklus</div><div class="d">opakovat</div></div>
+        <label class="tog"><input type="checkbox" id="cyEnabled" aria-label="Cyklus"><i></i></label></div>
+      <div class="opts">
+        <div><label for="cyEvery">Každé (h)</label><input id="cyEvery" inputmode="decimal" value="2"></div>
+        <div><label for="cyFor">Na (min)</label><input id="cyFor" inputmode="numeric" value="30"></div>
+      </div>
+    </div>
+  </div>
+  <p id="autoInfo">Automatika je vypnutá.</p>
+
+  <div class="card wide tank">
+    <div class="cardhead"><div><div class="t">Nádrž</div><div class="d" id="tankText">zbývá – (odhad podle doby a výkonu)</div></div>
+      <button class="smallbtn" id="btnRefuel">Natankováno</button></div>
+    <div class="bar"><i id="tankBar"></i></div>
+    <div class="opts three">
+      <div><label for="tankL">Objem (L)</label><input id="tankL" inputmode="decimal"></div>
+      <div><label for="fuelWarnL">Varovat při (L)</label><input id="fuelWarnL" inputmode="decimal"></div>
+      <div><label for="fuelStopL">Vypnout při (L)</label><input id="fuelStopL" inputmode="decimal"></div>
+    </div>
+  </div>
+</main>
+
+<nav>
+  <button id="btnPower" disabled><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></span><span id="powerLbl">ZAPNOUT</span></button>
+  <button id="btnConnect"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg></span><span id="connectLbl">PŘIPOJIT</span></button>
+  <button id="btnSettings"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><circle cx="12" cy="12" r="3"/></svg></span><span>NASTAVENÍ</span></button>
+</nav>
+
+<div id="dim" class="hidden"><div id="dimText"></div></div>
+
+<div class="sheet hidden" id="sheet">
+  <div>
+    <h2>Nastavení</h2>
+    <label>Připojení</label>
+    <div class="radio">
+      <label><input type="radio" name="role" value="ble" checked> Přímo přes Bluetooth (telefon u topení)</label>
+      <label><input type="radio" name="role" value="bridge"> Most – starý telefon u topení na nabíječce</label>
+      <label><input type="radio" name="role" value="remote"> Dálkově přes most (hlavní telefon)</label>
+    </div>
+    <div id="bleSettings">
+      <div class="row2">
+        <div><label for="pin">PIN topení</label><input id="pin" inputmode="numeric" maxlength="4" placeholder="1234"></div>
+        <div><label for="mac">MAC / Serial Number</label><input id="mac" placeholder="např. A1B2C3D4E5F6" autocapitalize="characters" autocomplete="off"></div>
+      </div>
+      <p>MAC je v původní aplikaci jako Serial Number (Settings → Information). Potřeba u šifrovaných desek V2.1.</p>
+    </div>
+    <div id="serverSettings" class="hidden">
+      <label for="serverUrl">Adresa mostu</label>
+      <input id="serverUrl" placeholder="prázdné = tahle stránka" autocomplete="off">
+    </div>
+    <div id="tokenSettings" class="hidden">
+      <label for="token">Přístupový kód mostu</label>
+      <input id="token" autocomplete="off" placeholder="stejný jako --token na mostu">
+    </div>
+    <label for="poll">Obnovení stavu (s)</label>
+    <input id="poll" inputmode="numeric" value="5">
+    <label>Hlídání a upozornění</label>
+    <div class="row2">
+      <div><label for="caseMax">Těleso max (°C)</label><input id="caseMax" inputmode="numeric"></div>
+      <div><label for="voltMin">Baterie min (V)</label><input id="voltMin" inputmode="decimal"></div>
+      <div><label for="coMax">CO max (ppm)</label><input id="coMax" inputmode="numeric"></div>
+      <div><label for="maxRateLh">Spotřeba na stupeň 10 (L/h)</label><input id="maxRateLh" inputmode="decimal"></div>
+    </div>
+    <label for="ntfy">Upozornění do mobilu přes ntfy (téma)</label>
+    <input id="ntfy" autocomplete="off" placeholder="např. topeni-k8x3q7 (nech prázdné = vypnuto)">
+    <p>Nainstaluj si na hlavní telefon aplikaci <b>ntfy</b> (zdarma) a přihlas se k odběru stejného tématu. Most pak pošle upozornění, i když máš stránku zavřenou. Téma si vymysli dlouhé a nesmyslné, kdo ho zná, upozornění uvidí.</p>
+    <div id="updateBox" class="hidden">
+      <label>Aplikace</label>
+      <button class="smallbtn" id="btnUpdate">Aktualizovat aplikaci</button>
+      <p id="updateInfo">Stáhne nejnovější verzi z GitHubu do starého telefonu. Most se pak sám obnoví.</p>
+    </div>
+    <label><input type="checkbox" id="showLog" style="width:auto;min-height:0"> Ladicí výpis (hex)</label>
+    <div id="logTools" class="hidden"><button class="smallbtn" id="btnCopyLog">Kopírovat výpis</button></div>
+    <div id="log" class="hidden"></div>
+    <button class="closebtn" id="sheetClose">Hotovo</button>
+  </div>
+</div>
+
+<script>
+
+"use strict";
+/* =====================================================================
+ * Topení Sunster – ovládání přes Web Bluetooth (teď) nebo server (později)
+ *
+ * Struktura:
+ *   SunsterProtocol  – stavba a čtení paketů CBFF / FEAA (Sunster V2.1)
+ *   BleTransport     – Web Bluetooth v telefonu
+ *   ServerTransport  – HTTP API na serveru (Raspberry Pi + Python), viz README
+ *   UI               – tlačítka a zobrazení, mluví jen s rozhraním transportu
+ *
+ * Rozhraní transportu (obě implementace stejné):
+ *   connect(), disconnect()
+ *   power(on: bool), setMode("level"|"temperature"), setLevel(n), setTemperature(t)
+ *   onState(cb(state)), onStatus(cb(kind, text)), onLog(cb(text))
+ *
+ * Protokol je převzatý z knihovny diesel-heater-ble 0.3.16 (PyPI),
+ * třída ProtocolCBFF, a z integrace homeassistant-diesel-heater (Spettacolo83).
+ * ===================================================================== */
+
+const hex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, "0")).join(" ");
+
+/* ------------------------------ Protokol ------------------------------ */
+const SunsterProtocol = (() => {
+  const KEY1 = new TextEncoder().encode("passwordA2409PW"); // pevný klíč z aplikace Sunster
+  const HEX_CHARS = "0123456789ABCDEF";
+
+  // Dvojitý XOR: nejdřív KEY1, pak MAC bez dvojteček (velkými písmeny). Symetrické.
+  function crypt(data, macKey) {
+    const out = Uint8Array.from(data);
+    for (let i = 0; i < out.length; i++) out[i] ^= KEY1[i % KEY1.length];
+    const k2 = new TextEncoder().encode(macKey);
+    for (let i = 0; i < out.length; i++) out[i] ^= k2[i % k2.length];
+    return out;
+  }
+
+  // FEAA paket: FE AA | verze 0 | číslo balíku 0 | délka (LE, celková) | cmd1 | cmd2 | data | součet
+  function buildFeaa(cmd1, cmd2, payload = []) {
+    const total = 8 + payload.length + 1;
+    const p = [0xFE, 0xAA, 0x00, 0x00, total & 0xFF, (total >> 8) & 0xFF, cmd1, cmd2, ...payload];
+    p.push(p.reduce((a, b) => a + b, 0) & 0xFF);
+    return Uint8Array.from(p);
+  }
+
+  function isValidFeaa(d) {
+    if (d.length < 9 || d[0] !== 0xFE || d[1] !== 0xAA || d[2] === 0x0A) return false;
+    if ((d[4] | (d[5] << 8)) !== d.length) return false;
+    let s = 0; for (let i = 0; i < d.length - 1; i++) s += d[i];
+    return (s & 0xFF) === d[d.length - 1];
+  }
+
+  const u16 = (d, i) => d[i] | (d[i + 1] << 8);
+  const s16 = (d, i) => { const v = u16(d, i); return v >= 32768 ? v - 65536 : v; };
+
+  // Stavový paket (47 B): starý formát začíná CB FF, nový FEAA s cmd 80/00 nebo 81/xx.
+  function parseStatus(d) {
+    const runMode = d[11];
+    const runParam = d[12];
+    const s = {
+      protocolVersion: d[2],
+      mainboardType: d[8],
+      runStateRaw: d[10],
+      on: [2, 5, 6].includes(d[10]),
+      mode: { 1: "level", 2: "temperature", 3: "ventilation", 4: "maxheat" }[runMode] || "off",
+      runModeRaw: runMode,
+      runParam,
+      gear: d[13],
+      step: d[14],
+      tempUnit: d[17] & 0x0F,            // 0 = °C, 1 = °F
+      cabinTemp: s16(d, 18),
+      altitude: u16(d, 21) / (d[2] === 1 ? 1 : 10),
+      voltage: u16(d, 23) / 10,
+      caseTemp: s16(d, 25) / 10,
+      remainRunTime: d.length >= 47 && u16(d, 44) !== 65535 ? u16(d, 44) : null,
+    };
+    const co = u16(d, 27) / 10;
+    s.co = co < 6553 ? co : null;
+    if (s.mode === "level" || s.mode === "ventilation") s.level = Math.max(1, Math.min(10, runParam));
+    if (s.mode === "temperature") { s.targetTemp = runParam; s.level = Math.max(1, Math.min(10, d[13])); }
+    const display = d[15], fault = d[16];
+    s.errorCode = fault >= 128 ? display : (display & 0x3F);
+    return s;
+  }
+
+  const suspect = (s) => s.voltage > 100 || s.voltage < 0 || Math.abs(s.cabinTemp) > 500;
+
+  /* Pokus dopočítat MAC (klíč 2) ze šifrovaného stavového paketu.
+   * Známe začátek odpovědi: FE AA 00 00 <délka LE> 80 00 → prvních 8 znaků MAC.
+   * Zbylé 4 znaky hrubou silou (65 536 možností), ověřeno součtem a rozumnými hodnotami.
+   * EXPERIMENTÁLNÍ – funguje jen když topení posílá šifrovaný stav i před přihlášením. */
+  function deriveMacCandidates(d, knownTail) {
+    if (d.length < 46) return [];
+    const known = [0xFE, 0xAA, 0x00, 0x00, d.length & 0xFF, d.length >> 8, 0x80, 0x00];
+    const prefix = [];
+    for (let i = 0; i < 8; i++) {
+      const c = String.fromCharCode(d[i] ^ KEY1[i % 15] ^ known[i]);
+      if (!HEX_CHARS.includes(c)) return [];
+      prefix.push(c);
+    }
+    const out = [];
+    for (let n = 0; n < 65536; n++) {
+      const tail = knownTail || (HEX_CHARS[n >> 12] + HEX_CHARS[(n >> 8) & 15] + HEX_CHARS[(n >> 4) & 15] + HEX_CHARS[n & 15]);
+      if (knownTail && n > 0) break;
+      const key = prefix.join("") + tail;
+      const p = crypt(d, key);
+      if (!isValidFeaa(p)) continue;
+      const s = parseStatus(p);
+      if (suspect(s) || s.voltage < 5 || s.voltage > 35 || s.runModeRaw > 4 || s.runStateRaw > 10) continue;
+      out.push(key);
+    }
+    return out;
+  }
+
+  return { crypt, buildFeaa, isValidFeaa, parseStatus, suspect, deriveMacCandidates };
+})();
+
+/* ------------------- Starší rodina AA55 / AA66 (Vevor, BYD) ------------------- */
+/* Z knihovny diesel-heater-ble: ProtocolAA55/AA66 (+ šifrované 48 B varianty, XOR „password“).
+ * Povel 8 B: AA 55 | PIN/100 | PIN%100 | příkaz | arg L | arg H | součet(2..6)
+ *   1 = stav, 2 = režim (1 výkon, 2 teplota), 3 = zap/vyp (1/0), 4 = teplota, 5 = stupeň */
+const AAProtocol = (() => {
+  const KEY = [112, 97, 115, 115, 119, 111, 114, 100]; // "password"
+  const STEPS = { 0: "Pohotovost", 1: "Autotest", 2: "Zapalování", 3: "Topí", 4: "Chladne", 6: "Ventilace" };
+  function build(cmd, arg, pin) {
+    const p = [0xAA, 0x55, Math.floor(pin / 100) & 255, pin % 100, cmd & 255, arg & 255, (arg >> 8) & 255, 0];
+    p[7] = (p[2] + p[3] + p[4] + p[5] + p[6]) & 255;
+    return Uint8Array.from(p);
+  }
+  const decrypt = (d) => Uint8Array.from(d, (b, i) => i < 48 ? b ^ KEY[i % 8] : b);
+  const s16 = (v) => v >= 32768 ? v - 65536 : v;
+  // Vrátí stav ve stejném tvaru jako SunsterProtocol.parseStatus, nebo null.
+  function parse(raw) {
+    let d = raw, kind = null;
+    const hdr = (x) => (x[0] << 8) | x[1];
+    if (hdr(raw) === 0xAA55 && (raw.length === 18 || raw.length === 20)) kind = "AA55";
+    else if (hdr(raw) === 0xAA66 && raw.length === 20) kind = "AA66";
+    else if (raw.length === 48) {
+      d = decrypt(raw);
+      if (hdr(d) === 0xAA55) kind = "AA55enc"; else if (hdr(d) === 0xAA66) kind = "AA66enc"; else return null;
+    } else return null;
+    const enc = kind.endsWith("enc");
+    const modeRaw = d[8];
+    const s = {
+      protocol: kind, on: d[3] === 1, runStateRaw: d[3], step: d[5],
+      stateText: d[3] === 1 ? (STEPS[d[5]] || "Topí") : (d[5] === 4 ? "Chladne" : "Vypnuto"),
+      mode: { 1: "level", 2: "temperature", 3: "ventilation" }[modeRaw] || "off",
+      tempUnit: kind === "AA66enc" && d[27] === 1 ? 1 : 0,
+    };
+    if (enc) {
+      s.targetTemp = d[9]; s.level = Math.max(1, Math.min(10, d[10])); s.gear = s.level;
+      s.voltage = (256 * d[11] + d[12]) / 10;
+      s.caseTemp = s16(256 * d[13] + d[14]);
+      s.cabinTemp = s16(256 * d[32] + d[33]) / 10;
+      s.errorCode = kind === "AA66enc" ? d[35] & 0x3F : d[4];
+    } else {
+      if (modeRaw === 1) s.level = Math.max(1, Math.min(10, d[9]));
+      else { s.targetTemp = d[9]; s.level = Math.max(1, Math.min(10, d[10] + 1)); }
+      s.gear = s.level;
+      s.voltage = (d[11] | (d[12] << 8)) / 10;
+      s.caseTemp = s16(d[13] | (d[14] << 8));
+      s.cabinTemp = s16(256 * d[16] + d[15]);
+      s.errorCode = kind === "AA66" ? d[17] & 0x3F : d[4];
+    }
+    if (s.mode !== "temperature") delete s.targetTemp;
+    return s;
+  }
+  return { build, parse };
+})();
+
+/* --------------------------- Web Bluetooth ---------------------------- */
+class BleTransport {
+  static SERVICES = [0xFFE0, 0xFFF0];
+
+  constructor(opts) {
+    this.opts = opts;                 // { pin, mac, pollSeconds }
+    this.cbState = () => {}; this.cbStatus = () => {}; this.cbLog = () => {};
+    this.device = null; this.writeChar = null; this.notifyChar = null; this.pollTimer = null;
+    this.macKey = (opts.mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase() || null;
+    this.family = null;               // "aa" (AA55/AA66) nebo "cbff" (Sunster V2.x) – pozná se z odpovědi
+    this.encrypted = false;           // CBFF V2.1 (AA77) – posílat šifrovaně
+    this.handshakeSent = false;
+    this.gotData = false;
+    this.last = { mode: 1, param: 5, on: false };
+    this.queue = Promise.resolve();
+  }
+
+  onState(cb) { this.cbState = cb; } onStatus(cb) { this.cbStatus = cb; } onLog(cb) { this.cbLog = cb; }
+  log(t) { this.cbLog(t); }
+  get pin() { return Number(this.opts.pin || 1234); }
+
+  static supported() { return !!(navigator.bluetooth && window.isSecureContext); }
+
+  async connect() {
+    if (!BleTransport.supported()) throw new Error("Prohlížeč nepodporuje Web Bluetooth (potřeba Chrome na Androidu a https).");
+    if (this.opts.knownDeviceId) {
+      const ds = navigator.bluetooth.getDevices ? await navigator.bluetooth.getDevices() : [];
+      this.device = ds.find(d => d.id === this.opts.knownDeviceId) || null;
+      if (!this.device) throw new Error("Klepni na Připojit (prohlížeč chce potvrzení)");
+    } else {
+      this.cbStatus("busy", "Vyber topení…");
+      this.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BleTransport.SERVICES });
+    }
+    this.log(`Zařízení: ${this.device.name || "(bez názvu)"}`);
+    // Název typu „BYD-A1B2C3D4E5F6“ obsahuje celou MAC → použít, když není zadaná.
+    const full = /([0-9A-F]{12})$/i.exec(this.device.name || "");
+    if (!this.macKey && full) { this.macKey = full[1].toUpperCase(); this.log("MAC z názvu: " + this.macKey); }
+    this.opts.onDevice?.(this.device.id);
+    this.device.addEventListener("gattserverdisconnected", () => this.handleDisconnect());
+    await this.openGatt();
+  }
+
+  async openGatt() {
+    this.cbStatus("busy", "Spojuji Bluetooth…");
+    const server = await this.device.gatt.connect();
+    this.writeChar = this.notifyChar = null;
+    for (const uuid of BleTransport.SERVICES) {
+      let svc;
+      try { svc = await server.getPrimaryService(uuid); } catch { continue; }
+      const chars = await svc.getCharacteristics();
+      const desc = (c) => c.uuid.slice(4, 8) + "[" + ["read", "write", "writeWithoutResponse", "notify", "indicate"].filter(k => c.properties[k]).join(",") + "]";
+      this.log(`Služba ${uuid.toString(16)}: ${chars.map(desc).join(" ")}`);
+      const canWrite = (c) => c.properties.write || c.properties.writeWithoutResponse;
+      const canNotify = (c) => c.properties.notify || c.properties.indicate;
+      // Nejčastěji jedna charakteristika umí obojí (FFE1). Jinak zápis a notify zvlášť.
+      const both = chars.find(c => canWrite(c) && canNotify(c));
+      this.writeChar = both || chars.find(canWrite) || null;
+      this.notifyChar = both || chars.find(canNotify) || null;
+      if (this.writeChar && this.notifyChar) break;
+    }
+    if (!this.writeChar || !this.notifyChar) throw new Error("Nenašel jsem charakteristiku pro zápis a odpovědi (FFE0/FFF0).");
+    this.log(`Zápis: ${this.writeChar.uuid.slice(4, 8)}, odpovědi: ${this.notifyChar.uuid.slice(4, 8)}`);
+    this.notifyChar.addEventListener("characteristicvaluechanged", (e) =>
+      this.onNotify(new Uint8Array(e.target.value.buffer, e.target.value.byteOffset, e.target.value.byteLength)));
+    await this.notifyChar.startNotifications();
+    this.encrypted = false; this.handshakeSent = false; this.gotData = false;
+    this.cbStatus("busy", "Bluetooth spojen, čekám na data z topení…");
+    await new Promise(r => setTimeout(r, 300));
+    await this.requestStatus();
+    // Když nic nepřijde, zkusit i druhou rodinu protokolu a šifrovaný dotaz.
+    clearTimeout(this.probeTimer);
+    this.probeTimer = setTimeout(() => this.probe(1), 2500);
+    this.startPolling();
+  }
+
+  async probe(n) {
+    if (this.gotData || !this.device?.gatt?.connected) return;
+    if (n === 1) {
+      this.log("Žádná odpověď na AA55 – zkouším Sunster FEAA");
+      await this.write(SunsterProtocol.buildFeaa(0x00, 0x00), "stav FEAA").catch(() => {});
+    } else if (n === 2 && this.macKey) {
+      this.log("Pořád nic – zkouším šifrované přihlášení PINem");
+      await this.sendHandshake().catch(() => {});
+    } else if (n >= 3) {
+      this.cbStatus("err", "Topení neodpovídá – pošli ladicí výpis");
+      return;
+    }
+    this.probeTimer = setTimeout(() => this.probe(n + 1), 2500);
+  }
+
+  startPolling() {
+    clearInterval(this.pollTimer);
+    const s = Math.max(2, Number(this.opts.pollSeconds) || 5);
+    this.pollTimer = setInterval(() => this.requestStatus().catch(e => this.log("poll: " + e.message)), s * 1000);
+  }
+
+  async disconnect() {
+    clearInterval(this.pollTimer); clearTimeout(this.probeTimer);
+    this.manualDisconnect = true;
+    if (this.device?.gatt?.connected) this.device.gatt.disconnect();
+    this.cbStatus("off", "Odpojeno");
+  }
+
+  async handleDisconnect() {
+    clearInterval(this.pollTimer); clearTimeout(this.probeTimer);
+    if (this.manualDisconnect) { this.manualDisconnect = false; return; }
+    this.cbStatus("busy", "Spojení ztraceno, zkouším znovu…");
+    this.log("Bluetooth odpojen");
+    for (let i = 0; i < 5; i++) {
+      await new Promise(r => setTimeout(r, 2000 * (i + 1)));
+      try { await this.openGatt(); return; } catch (e) { this.log("reconnect: " + e.message); }
+    }
+    this.cbStatus("err", "Odpojeno – zkus znovu Připojit");
+  }
+
+  write(packet, label) {
+    this.queue = this.queue.catch(() => {}).then(async () => {
+      if (!this.writeChar) throw new Error("Nepřipojeno");
+      const isFeaa = packet[0] === 0xFE && packet[1] === 0xAA;
+      const out = isFeaa && this.encrypted && this.macKey ? SunsterProtocol.crypt(packet, this.macKey) : packet;
+      this.log(`→ ${label}: ${hex(packet)}${out !== packet ? " (šifr.)" : ""}`);
+      const p = this.writeChar.properties;
+      if (p.writeWithoutResponse && !p.write) await this.writeChar.writeValueWithoutResponse(out);
+      else await this.writeChar.writeValueWithResponse(out);
+    });
+    this.queue.catch(e => this.log("zápis selhal: " + e.message));
+    return this.queue;
+  }
+
+  // Jako Home Assistant: první dotaz ve formátu AA55. Sunster V2.1 na něj odpoví AA77.
+  requestStatus() {
+    if (this.family === "cbff") return this.write(SunsterProtocol.buildFeaa(0x00, 0x00), "stav");
+    return this.write(AAProtocol.build(1, 0, this.pin), "stav");
+  }
+
+  async sendHandshake() {
+    if (this.handshakeSent) return;
+    if (!this.macKey) { this.cbStatus("err", "Topení chce šifrované spojení – vyplň MAC v Nastavení"); return; }
+    this.handshakeSent = true;
+    this.encrypted = true;
+    this.family = "cbff";
+    await this.write(SunsterProtocol.buildFeaa(0x06, 0x00, [this.pin % 100, Math.floor(this.pin / 100)]), "přihlášení PIN");
+  }
+
+  gotStatus(s) {
+    if (!this.gotData) this.log(`Protokol: ${s.protocol || "CBFF"}`);
+    this.gotData = true; clearTimeout(this.probeTimer);
+    this.cbStatus("ok", "Připojeno");
+    this.rememberState(s);
+    s.updatedAt = new Date();
+    this.cbState(s);
+  }
+
+  onNotify(raw) {
+    this.log(`← ${raw.length} B: ${hex(raw)}`);
+    // AA55 / AA66 rodina
+    const aa = AAProtocol.parse(raw);
+    if (aa) { this.family = "aa"; return this.gotStatus(aa); }
+
+    if (raw.length >= 2 && raw[0] === 0xAA && raw[1] === 0x77) {
+      if (raw.length >= 3 && raw[2] === 0x0A) return; // klimatizace
+      this.family = "cbff";
+      if (!this.encrypted) { this.log("AA77 → Sunster V2.1, posílám PIN"); this.sendHandshake(); }
+      return;
+    }
+    let pkt = null;
+    if (SunsterProtocol.isValidFeaa(raw) || (raw[0] === 0xCB && raw[1] === 0xFF)) pkt = raw;
+    else if (this.macKey) {
+      const dec = SunsterProtocol.crypt(raw, this.macKey);
+      if (SunsterProtocol.isValidFeaa(dec) || (dec[0] === 0xCB && dec[1] === 0xFF)) {
+        pkt = dec;
+        if (!this.encrypted) { this.encrypted = true; this.sendHandshake(); }
+      }
+    }
+    if (!pkt) { this.log("  neznámý formát"); return; }
+    this.family = "cbff";
+    if (pkt !== raw) this.log(`  dešifr.: ${hex(pkt)}`);
+    const feaa = pkt[0] === 0xFE, c1 = pkt[6], c2 = pkt[7];
+    if (feaa && c1 === 0x86 && c2 === 0x00) {
+      const ok = pkt.length > 8 && pkt[8] === 0x01;
+      this.log(ok ? "PIN přijat" : "PIN odmítnut");
+      if (!ok) this.cbStatus("err", "Topení odmítlo PIN – zkontroluj PIN a MAC");
+      else this.requestStatus();
+      return;
+    }
+    if (pkt.length < 46) return;
+    if (feaa && !((c1 === 0x80 && c2 === 0x00) || (c1 === 0x81 && c2 <= 2))) return;
+    const s = SunsterProtocol.parseStatus(pkt);
+    if (SunsterProtocol.suspect(s)) { this.log("  podezřelá data, ignoruji"); return; }
+    this.gotStatus(s);
+  }
+
+  rememberState(s) {
+    this.last.on = s.on;
+    if (s.mode === "level" && s.level) { this.last.mode = 1; this.last.param = s.level; }
+    else if (s.mode === "temperature" && s.targetTemp != null) { this.last.mode = 2; this.last.param = s.targetTemp; }
+    else if (s.mode === "ventilation" && s.level) { this.last.mode = 3; this.last.param = s.level; }
+    else if (s.mode === "maxheat") { this.last.mode = 4; this.last.param = s.runParam; }
+  }
+
+  refreshSoon() { setTimeout(() => this.requestStatus().catch(() => {}), 700); }
+  aa(cmd, arg, label) { return this.write(AAProtocol.build(cmd, arg, this.pin), label); }
+
+  // CBFF: 01/01 = zapnout (+ režim a hodnota), 01/00 = vypnout; data: [režim, hodnota, FF, FF]
+  run(on, mode, param, label) {
+    return this.write(SunsterProtocol.buildFeaa(0x01, on ? 0x01 : 0x00, [mode, param, 0xFF, 0xFF]), label).then(() => this.refreshSoon());
+  }
+  async power(on) {
+    if (this.family === "aa") { await this.aa(3, on ? 1 : 0, on ? "zapnout" : "vypnout"); return this.refreshSoon(); }
+    return this.run(on, this.last.mode, this.last.param, on ? "zapnout" : "vypnout");
+  }
+  async setMode(mode) {
+    if (this.family === "aa") { await this.aa(2, mode === "level" ? 1 : 2, "režim " + mode); return this.refreshSoon(); }
+    if (mode === "level") return this.run(true, 1, this.last.mode === 1 ? this.last.param : 5, "režim výkon");
+    return this.run(true, 2, this.last.mode === 2 ? this.last.param : 21, "režim teplota");
+  }
+  async setLevel(n) {
+    if (this.family === "aa") { await this.aa(5, n, "stupeň " + n); return this.refreshSoon(); }
+    return this.run(true, 1, n, "stupeň " + n);
+  }
+  async setTemperature(t) {
+    if (this.family === "aa") { await this.aa(4, t, "teplota " + t); return this.refreshSoon(); }
+    return this.run(true, 2, t, "teplota " + t);
+  }
+  // zapnout rovnou v daném režimu s danou hodnotou
+  async start(mode, value) {
+    if (this.family === "aa") {
+      await this.aa(2, mode === "level" ? 1 : 2, "režim " + mode);
+      await this.aa(mode === "level" ? 5 : 4, value, (mode === "level" ? "stupeň " : "teplota ") + value);
+      await this.aa(3, 1, "zapnout");
+      return this.refreshSoon();
+    }
+    return mode === "temperature" ? this.setTemperature(value) : this.setLevel(value);
+  }
+}
+
+/* ------------------------------ Server -------------------------------- */
+/* Dálkové ovládání přes most (server.py na starém telefonu nebo Raspberry Pi).
+ *   GET  /api/state      → {state, config, bridge:{online, info}}
+ *   POST /api/command    {"action":"power","on":true} | {"action":"start","mode":"level","value":7}
+ *                        {"action":"mode","mode":"temperature"} | {"action":"level","value":5} | {"action":"temperature","value":21}
+ *   POST /api/config     celé nastavení automatiky a předvoleb (vyhrává novější „v“)
+ * Most (stránka v Chrome na starém telefonu) používá /api/bridge/state a /api/bridge/poll. */
+const api = (base, token) => async (path, body) => {
+  const r = await fetch(base + path, {
+    method: body === undefined ? "GET" : "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", ...(token ? { "X-Token": token } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (r.status === 401) throw new Error("Špatný přístupový kód");
+  if (!r.ok) throw new Error("Server: HTTP " + r.status);
+  return r.json();
+};
+
+class ServerTransport {
+  constructor(opts) {
+    this.call = api((opts.serverUrl || "").replace(/\/$/, ""), opts.token);
+    this.pollSeconds = Math.max(1, Number(opts.pollSeconds) || 2);
+    this.cbState = () => {}; this.cbStatus = () => {}; this.cbLog = () => {}; this.cbServer = () => {};
+  }
+  onState(cb) { this.cbState = cb; } onStatus(cb) { this.cbStatus = cb; } onLog(cb) { this.cbLog = cb; }
+  onServer(cb) { this.cbServer = cb; }
+  async connect() {
+    this.cbStatus("busy", "Připojuji k mostu…");
+    await this.fetchState();
+    this.timer = setInterval(() => this.fetchState().catch(e => this.cbStatus("err", "Most neodpovídá: " + e.message)), this.pollSeconds * 1000);
+  }
+  async disconnect() { clearInterval(this.timer); this.cbStatus("off", "Odpojeno"); }
+  async fetchState() {
+    const j = await this.call("/api/state");
+    const b = j.bridge || {};
+    if (!b.online) this.cbStatus("err", "Starý telefon (most) je offline");
+    else if (!j.state || !b.info?.heaterConnected) this.cbStatus("busy", "Most běží, topení nepřipojené");
+    else this.cbStatus("ok", "Připojeno přes most");
+    this.cbServer(j);
+    if (j.state) { j.state.updatedAt = new Date(j.state.updatedAt || Date.now()); this.cbState(j.state); }
+  }
+  async cmd(body) {
+    this.cbLog("→ " + JSON.stringify(body));
+    await this.call("/api/command", body);
+    setTimeout(() => this.fetchState().catch(() => {}), 1500);
+  }
+  power(on) { return this.cmd({ action: "power", on }); }
+  setMode(mode) { return this.cmd({ action: "mode", mode }); }
+  setLevel(value) { return this.cmd({ action: "level", value }); }
+  setTemperature(value) { return this.cmd({ action: "temperature", value }); }
+  start(mode, value) { return this.cmd({ action: "start", mode, value }); }
+}
+
+/* Most: stránka na starém telefonu drží Bluetooth a posílá stav serveru, ze serveru bere povely. */
+class Bridge {
+  constructor(opts, handlers) {
+    this.call = api("", opts.token);   // most běží na stejném serveru (http://localhost:8080)
+    this.h = handlers;                 // { exec(cmd), getConfigVersion(), applyConfig(cfg), info() }
+    this.running = false;
+  }
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.pollLoop();
+    this.beat = setInterval(() => this.push(null), 5000);
+  }
+  async push(state) {
+    try { await this.call("/api/bridge/state", { state, info: this.h.info() }); }
+    catch (e) { this.h.log?.("most: " + e.message); }
+  }
+  async pollLoop() {
+    while (this.running) {
+      try {
+        const j = await this.call("/api/bridge/poll?cfgv=" + this.h.getConfigVersion());
+        if (j.config) this.h.applyConfig(j.config);
+        for (const c of j.commands || []) await this.h.exec(c);
+      } catch (e) {
+        this.h.log?.("most: " + e.message);
+        await new Promise(r => setTimeout(r, 3000));
+      }
+    }
+  }
+}
+
+/* -------------------------------- UI ---------------------------------- */
+/* Role stránky:
+ *   ble    – telefon u topení ovládá přímo, automatika běží tady
+ *   bridge – starý telefon u topení (http://localhost:8080/#most): Bluetooth + automatika + sdílení přes server.py
+ *   remote – hlavní telefon přes Tailscale: jen ovládá most, automatika běží na mostu */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get: (k, d) => { try { return localStorage.getItem("sunster." + k) ?? d; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem("sunster." + k, v); } catch {} },
+  };
+  const num = (v, d) => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : d; };
+  const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
+
+  function initialRole() {
+    if (location.hash === "#most") return "bridge";
+    if (location.hash === "#dalkove") return "remote";
+    const saved = store.get("role", null);
+    if (saved) return saved;
+    // stránka načtená ze serveru mostu přes Tailscale (http, ne localhost) = dálkové ovládání
+    if (location.protocol === "http:" && !isLocal) return "remote";
+    return "ble";
+  }
+  let role = initialRole();
+
+  /* ---------------- Nastavení automatiky a předvoleb (sdílené s mostem) --------------- */
+  const DEFAULT_CFG = { v: 0, mode: "temperature", temperature: 22, level: 7,
+    thEnabled: false, thHyst: 2, cyEnabled: false, cyEvery: 2, cyFor: 30, cyAnchor: 0,
+    tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
+    caseMax: 260, voltMin: 11.5, coMax: 50, ntfy: "" };
+  const NUM_FIELDS = ["tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "coMax"];
+  let cfg = { ...DEFAULT_CFG };
+  try { Object.assign(cfg, JSON.parse(store.get("cfg", "{}"))); } catch {}
+
+  let api = null;  // POST /api/config při roli bridge/remote
+  function saveCfg(changes) {
+    Object.assign(cfg, changes, { v: Date.now() });
+    store.set("cfg", JSON.stringify(cfg));
+    if (role !== "ble" && api) api("/api/config", cfg).catch(e => log("nastavení: " + e.message));
+    syncCfgUi();
+  }
+  function applyRemoteCfg(c) {
+    if (!c || !(Number(c.v) > Number(cfg.v))) return;
+    cfg = { ...DEFAULT_CFG, ...c };
+    store.set("cfg", JSON.stringify(cfg));
+    syncCfgUi();
+    autoTick();
+  }
+
+  let t = null, state = null, connected = false, bridge = null, dragging = false;
+  const RANGE = { temperature: [8, 36], level: [1, 10] };
+
+  /* ----------------------------- Nastavení ----------------------------- */
+  document.querySelectorAll("input[name=role]").forEach(r => {
+    r.checked = r.value === role;
+    r.addEventListener("change", () => { store.set("role", r.value); location.hash = ""; location.reload(); });
+  });
+  for (const f of ["pin", "mac", "poll", "serverUrl", "token"]) {
+    const v = store.get(f, null); if (v !== null) $(f).value = v;
+    $(f).addEventListener("change", () => store.set(f, $(f).value));
+  }
+  function showLog(on) {
+    $("showLog").checked = on;
+    $("log").classList.toggle("hidden", !on); $("logTools").classList.toggle("hidden", !on);
+  }
+  showLog(store.get("showLog", "0") === "1");
+  $("showLog").addEventListener("change", () => { store.set("showLog", $("showLog").checked ? "1" : "0"); showLog($("showLog").checked); });
+  $("bleSettings").classList.toggle("hidden", role === "remote");
+  $("serverSettings").classList.toggle("hidden", role !== "remote");
+  $("tokenSettings").classList.toggle("hidden", role === "ble");
+  $("noBle").classList.toggle("hidden", role === "remote" || BleTransport.supported());
+  $("bridgeBar").classList.toggle("hidden", role !== "bridge");
+  if (role === "bridge" && !isLocal) log("Most musí běžet na http://localhost:8080/#most, jinak Bluetooth nepůjde.");
+
+  const openSheet = () => $("sheet").classList.remove("hidden");
+  $("btnSettings").addEventListener("click", openSheet);
+  $("btnSettingsTop").addEventListener("click", openSheet);
+  $("sheetClose").addEventListener("click", () => $("sheet").classList.add("hidden"));
+  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").classList.add("hidden"); });
+
+  const logLines = [];
+  function log(text) {
+    const line = `${new Date().toLocaleTimeString("cs-CZ")} ${text}`;
+    logLines.push(line); if (logLines.length > 300) logLines.shift();
+    if (role !== "remote") $("log").textContent = logLines.slice().reverse().join("\n");
+  }
+  $("btnCopyLog").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("log").textContent); $("btnCopyLog").textContent = "Zkopírováno"; }
+    catch { $("btnCopyLog").textContent = "Nejde – udělej screenshot"; }
+    setTimeout(() => $("btnCopyLog").textContent = "Kopírovat výpis", 2000);
+  });
+  let pill = { kind: "off", text: "Odpojeno" };
+  function setPill(kind, text) {
+    pill = { kind, text }; const p = $("connPill"); p.textContent = text; p.className = kind;
+    if (/neodpovídá|odmítlo/.test(text)) showLog(true);
+  }
+  async function safe(fn) {
+    try { await fn(); } catch (e) { log("chyba: " + e.message); setPill("err", e.message.slice(0, 60)); }
+  }
+
+  /* ------------------------------ Ovladač ------------------------------ */
+  const C = 150, R = 130, START = 135, SWEEP = 270;
+  const pt = (deg) => { const a = deg * Math.PI / 180; return [C + R * Math.cos(a), C + R * Math.sin(a)]; };
+  function arcPath(f) {
+    const [x0, y0] = pt(START), [x1, y1] = pt(START + SWEEP * f);
+    return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 ${SWEEP * f > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  $("track").setAttribute("d", arcPath(1));
+  let shown = { mode: cfg.mode, value: cfg[cfg.mode] };   // co ukazuje ovladač
+
+  function drawDial() {
+    const [lo, hi] = RANGE[shown.mode], v = shown.value;
+    const f = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    $("arc").setAttribute("d", f > 0.001 ? arcPath(f) : "");
+    const [x, y] = pt(START + SWEEP * f);
+    $("knobDot").setAttribute("cx", x); $("knobDot").setAttribute("cy", y);
+    $("targetVal").innerHTML = shown.mode === "temperature" ? `${v}<small>°C</small>` : `${v}<small>/10</small>`;
+    $("dial").setAttribute("aria-valuenow", v);
+    $("modeTemp").classList.toggle("on", shown.mode === "temperature");
+    $("modeLevel").classList.toggle("on", shown.mode === "level");
+  }
+  function syncCfgUi() {
+    if (!dragging && !state?.on) { shown = { mode: cfg.mode, value: cfg[cfg.mode] }; drawDial(); }
+    $("thEnabled").checked = !!cfg.thEnabled; $("cyEnabled").checked = !!cfg.cyEnabled;
+    for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
+  }
+
+  function valueFromPointer(e) {
+    const r = $("dial").getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * 300 - C, y = (e.clientY - r.top) / r.height * 300 - C;
+    let rel = ((Math.atan2(y, x) * 180 / Math.PI) - START + 720) % 360;
+    if (rel > SWEEP) rel = rel > SWEEP + (360 - SWEEP) / 2 ? 0 : SWEEP;
+    const [lo, hi] = RANGE[shown.mode];
+    return Math.round(lo + (hi - lo) * rel / SWEEP);
+  }
+  function previewValue(v) {
+    if (v !== shown.value && navigator.vibrate) try { navigator.vibrate(5); } catch {}
+    shown.value = v; drawDial();
+  }
+  // Konec tahu: uložit předvolbu, a když topení běží, hned poslat.
+  function commitValue() {
+    const v = shown.value, m = shown.mode;
+    saveCfg({ mode: m, [m]: v });
+    if (connected && state?.on) safe(() => m === "temperature" ? t.setTemperature(v) : t.setLevel(v));
+  }
+  $("dial").addEventListener("pointerdown", (e) => {
+    const r = $("dial").getBoundingClientRect();
+    if (Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * 0.3) return;
+    dragging = true; $("dial").setPointerCapture(e.pointerId);
+    previewValue(valueFromPointer(e));
+  });
+  $("dial").addEventListener("pointermove", (e) => { if (dragging) previewValue(valueFromPointer(e)); });
+  const endDrag = () => { if (!dragging) return; dragging = false; commitValue(); };
+  $("dial").addEventListener("pointerup", endDrag);
+  $("dial").addEventListener("pointercancel", endDrag);
+  let keyTimer = null;
+  $("dial").addEventListener("keydown", (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const [lo, hi] = RANGE[shown.mode];
+    previewValue(Math.max(lo, Math.min(hi, shown.value + d)));
+    clearTimeout(keyTimer); keyTimer = setTimeout(commitValue, 500);
+  });
+
+  function setMode(m) {
+    if (shown.mode === m) return;
+    shown = { mode: m, value: cfg[m] }; drawDial();
+    saveCfg({ mode: m });
+    if (connected && state?.on) safe(() => t.setMode(m));
+  }
+  $("modeTemp").addEventListener("click", () => setMode("temperature"));
+  $("modeLevel").addEventListener("click", () => setMode("level"));
+
+  /* ------------------------------- Stav -------------------------------- */
+  const STATE_NAMES = { 0: "Vypnuto", 1: "Vypnuto", 2: "Topí", 3: "Chladne", 4: "Pohotovost", 5: "Topí", 6: "Topí" };
+
+  function render(s) {
+    state = s;
+    const unit = s.tempUnit === 1 ? "°F" : "°C";
+    $("powerLbl").textContent = s.on ? "VYPNOUT" : "ZAPNOUT";
+    $("btnPower").classList.toggle("is-on", s.on);
+    $("btnPower").disabled = false;
+    $("dial").classList.toggle("heating", s.on);
+    $("curTemp").textContent = s.cabinTemp != null ? `Aktuální teplota ${s.cabinTemp}${unit}` : "Aktuální teplota –";
+    const name = s.stateText ?? STATE_NAMES[s.runStateRaw] ?? (s.on ? "Topí" : "Vypnuto");
+    $("heatState").textContent = s.on ? `${name} · stupeň ${s.gear ?? "–"}` : (name === "Vypnuto" ? "" : name);
+    // Když topení běží, ovladač ukazuje skutečný režim a hodnotu z topení.
+    if (!dragging) {
+      if (s.on && s.mode === "temperature" && s.targetTemp != null) shown = { mode: "temperature", value: s.targetTemp };
+      else if (s.on && s.mode === "level" && s.level != null) shown = { mode: "level", value: s.level };
+      else if (!s.on) shown = { mode: cfg.mode, value: cfg[cfg.mode] };
+      drawDial();
+    }
+    if (role !== "remote") telemetry(s);
+    $("mVolt").textContent = s.voltage != null ? s.voltage.toFixed(1) + " V" : "–";
+    $("mCase").textContent = s.caseTemp != null ? Math.round(s.caseTemp) + " °C" : "–";
+    $("voltBox").classList.toggle("bad", s.voltage != null && s.voltage < cfg.voltMin);
+    $("caseBox").classList.toggle("bad", s.caseTemp != null && s.caseTemp > cfg.caseMax);
+    $("mRate").textContent = s.fuelRate != null ? s.fuelRate.toFixed(2) + " L/h" : "–";
+    $("mKw").textContent = s.heatKw != null ? "~" + s.heatKw.toFixed(1) + " kW" : "–";
+    renderTank(s.fuelLeft);
+    $("errBox").classList.toggle("err", !!s.errorCode);
+    $("mError").textContent = s.errorCode ? "E" + String(s.errorCode).padStart(2, "0") : "OK";
+    $("mState").textContent = s.errorCode ? "Chyba" : "Bez chyby";
+    if (role === "bridge" && bridge) bridge.push({ ...s, updatedAt: Date.now() });
+    updateDim();
+  }
+
+  /* ----------------------------- Připojení ----------------------------- */
+  function transportOpts(extra) {
+    return {
+      pin: $("pin").value || "1234", mac: $("mac").value, pollSeconds: $("poll").value,
+      serverUrl: $("serverUrl").value, token: $("token").value,
+      onMacFound: (k) => { const m = k.match(/../g).join(":"); $("mac").value = m; store.set("mac", m); },
+      onDevice: (id) => store.set("deviceId", id),
+      ...extra,
+    };
+  }
+  function markConnected(on) {
+    connected = on;
+    $("connectLbl").textContent = on ? "ODPOJIT" : "PŘIPOJIT";
+    $("btnConnect").classList.toggle("connected", on);
+    if (!on) $("btnPower").disabled = true;
+  }
+  async function connect(extra) {
+    t = role === "remote" ? new ServerTransport(transportOpts(extra)) : new BleTransport(transportOpts(extra));
+    t.onLog(log);
+    t.onStatus((kind, text) => { setPill(kind, text); if (role === "bridge" && bridge) bridge.push(null); });
+    t.onState((s) => { render(s); autoTick(); });
+    if (t.onServer) t.onServer((j) => {
+      applyRemoteCfg(j.config);
+      remoteAutoInfo = j.bridge?.info?.auto || null;
+      if (j.bridge?.info?.log) $("log").textContent = "Výpis ze starého telefonu (mostu):\n" + j.bridge.info.log.slice().reverse().join("\n");
+      for (const a of j.alerts || []) if (a.t > seenAlert) { seenAlert = a.t; showAlert(a); }
+      autoTick();
+    });
+    await t.connect();
+    markConnected(true);
+  }
+  $("btnConnect").addEventListener("click", () => safe(async () => {
+    if (connected) { await t.disconnect(); markConnected(false); return; }
+    await connect();
+  }));
+
+  $("btnPower").addEventListener("click", () => {
+    if (!connected) return;
+    stopAutomation();
+    safe(() => state?.on ? t.power(false) : t.start(cfg.mode, cfg[cfg.mode]));
+  });
+
+  /* ----------------------------- Automatika ----------------------------- */
+  // Termostat: cíl = teplota z ovladače. Topí v režimu z ovladače, vypne při cíli,
+  // znovu zapne, když teplota klesne o „Zapne o (°C) níž“.
+  // Cyklus: od zapnutí topí vždy „Na (min)“ na začátku každých „Každé (h)“. Obojí lze kombinovat.
+  // V roli „remote“ se jen mění nastavení, rozhoduje most.
+  $("thEnabled").addEventListener("change", () => saveCfg({ thEnabled: $("thEnabled").checked }));
+  $("cyEnabled").addEventListener("change", () =>
+    saveCfg({ cyEnabled: $("cyEnabled").checked, cyAnchor: $("cyEnabled").checked ? Date.now() : cfg.cyAnchor }));
+  for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS]) $(f).addEventListener("change", () => saveCfg({ [f]: num($(f).value, DEFAULT_CFG[f]) }));
+  $("ntfy").addEventListener("change", () => saveCfg({ ntfy: $("ntfy").value.trim().replace(/[^A-Za-z0-9_-]/g, "") }));
+
+  let autoLastCmd = 0, thermoWant = null, wakeLock = null, remoteAutoInfo = null, lastAutoText = "";
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => wakeLock = null); }
+      if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch {}
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeLock = null; autoTick(); } });
+
+  function autoDecide(now) {
+    if (!cfg.thEnabled && !cfg.cyEnabled) return { active: false };
+    let want = true; const why = [];
+    if (cfg.cyEnabled) {
+      const every = Math.max(0.25, num(cfg.cyEvery, 2)) * 3600e3, dur = Math.max(1, num(cfg.cyFor, 30)) * 60e3;
+      const anchor = Number(cfg.cyAnchor) || now;
+      const phase = (now - anchor) % every, start = now - phase, inRun = phase < dur;
+      want = want && inRun;
+      why.push(inRun ? `cyklus topí do ${fmtTime(start + dur)}` : `další start v ${fmtTime(start + every)}`);
+    }
+    if (cfg.thEnabled) {
+      const target = cfg.temperature, hyst = Math.max(0.5, num(cfg.thHyst, 2));
+      const cab = state?.cabinTemp;
+      if (cab != null) {
+        if (cab >= target) thermoWant = false;
+        else if (cab <= target - hyst) thermoWant = true;
+        else if (thermoWant === null) thermoWant = !!state.on;
+      }
+      want = want && thermoWant !== false;
+      why.push(cab == null ? `cíl ${target} °C` : thermoWant === false ? `${target} °C dosaženo, zapne pod ${target - hyst} °C` : `topí do ${target} °C`);
+    }
+    return { active: true, want, why: why.join(" · ") };
+  }
+
+  async function autoTick(force) {
+    const info = $("autoInfo");
+    if (role === "remote") {
+      const active = cfg.thEnabled || cfg.cyEnabled;
+      info.classList.toggle("active", !!active);
+      info.textContent = !active ? "Automatika je vypnutá." : remoteAutoInfo ? "Most: " + remoteAutoInfo : "Automatika běží na mostu.";
+      return;
+    }
+    const d = autoDecide(Date.now());
+    keepAwake(d.active || role === "bridge");
+    info.classList.toggle("active", d.active);
+    lastAutoText = d.active ? d.why : "";
+    if (!d.active) { info.textContent = "Automatika je vypnutá."; return; }
+    if (!connected || !state) { info.textContent = "Automatika čeká na připojení. " + d.why; return; }
+    info.textContent = "Automatika: " + d.why;
+    if (state.on === d.want || (!force && Date.now() - autoLastCmd < 60e3)) return;
+    autoLastCmd = Date.now();
+    log(`automatika: ${d.want ? "zapínám" : "vypínám"} (${d.why})`);
+    await safe(() => d.want ? t.start(cfg.mode, cfg[cfg.mode]) : t.power(false));
+  }
+  setInterval(() => autoTick(), 15e3);
+
+  function stopAutomation() {
+    if (!cfg.thEnabled && !cfg.cyEnabled) return;
+    saveCfg({ thEnabled: false, cyEnabled: false });
+    autoTick();
+  }
+
+  /* ------------------------ Telemetrie, nádrž, hlídání ------------------------ */
+  // Topení nehlásí hladinu nafty ani příkon. Nafta se odhaduje z doby běhu a stupně
+  // (spotřeba lineárně mezi stupněm 1 a 10), topný výkon jako podíl z 8 kW.
+  let fuelLeft = num(store.get("fuelLeft", ""), NaN), lastFuelT = 0, seenAlert = Date.now();
+  const rateFor = (gear) => cfg.minRateLh + (cfg.maxRateLh - cfg.minRateLh) * (Math.max(1, Math.min(10, gear)) - 1) / 9;
+  function telemetry(s) {
+    const now = Date.now();
+    const burning = s.on && (s.stateText ? s.stateText === "Topí" : true);
+    s.fuelRate = burning ? rateFor(s.gear ?? s.level ?? 5) : 0;
+    s.heatKw = burning ? 8 * (s.gear ?? s.level ?? 5) / 10 : 0;
+    if (Number.isFinite(fuelLeft) && lastFuelT) {
+      const dtH = Math.min(now - lastFuelT, 120e3) / 3600e3;
+      fuelLeft = Math.max(0, fuelLeft - s.fuelRate * dtH);
+      store.set("fuelLeft", String(fuelLeft));
+    }
+    lastFuelT = now;
+    s.fuelLeft = Number.isFinite(fuelLeft) ? fuelLeft : null;
+    checkAlerts(s);
+  }
+  function refuel() {
+    fuelLeft = cfg.tankL; lastFuelT = Date.now(); store.set("fuelLeft", String(fuelLeft));
+    log(`natankováno: ${fuelLeft} L`);
+    lastAlert = {};
+    renderTank(fuelLeft);
+  }
+  function renderTank(left) {
+    const known = left != null && Number.isFinite(left);
+    const pct = known ? Math.max(0, Math.min(100, left / cfg.tankL * 100)) : 0;
+    $("tankBar").style.width = pct + "%";
+    $("tankBar").classList.toggle("low", known && left <= cfg.fuelWarnL);
+    $("mFuel").textContent = known ? left.toFixed(1) + " L" : "–";
+    $("fuelBox").classList.toggle("warn", known && left <= cfg.fuelWarnL);
+    $("tankText").textContent = known
+      ? `zbývá ~${left.toFixed(1)} L z ${cfg.tankL} L (odhad)` + (state?.fuelRate ? `, vydrží ~${(left / state.fuelRate).toFixed(1)} h` : "")
+      : "klepni na Natankováno, až bude plná";
+  }
+  $("btnRefuel").addEventListener("click", () => {
+    if (role === "remote") safe(() => t?.cmd ? t.cmd({ action: "refuel" }) : null);
+    else refuel();
+  });
+
+  let lastAlert = {};
+  function alert(key, level, title, msg, repeatMin = 30) {
+    const now = Date.now();
+    if (lastAlert[key] && now - lastAlert[key] < repeatMin * 60e3) return;
+    lastAlert[key] = now;
+    const a = { key, level, title, msg, t: now };
+    log(`UPOZORNĚNÍ: ${title} – ${msg}`);
+    showAlert(a);
+    if (role === "bridge" && api) api("/api/alert", a).catch(() => {});
+  }
+  function clearAlertKey(key) { delete lastAlert[key]; }
+  function showAlert(a) {
+    $("alertText").textContent = `${a.title}: ${a.msg}`;
+    $("alertBar").className = "alert" + (a.level === "warn" ? " warn" : "");
+    if (navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch {}
+  }
+  $("alertClose").addEventListener("click", () => $("alertBar").classList.add("hidden"));
+
+  function checkAlerts(s) {
+    if (s.fuelLeft != null) {
+      if (s.fuelLeft <= cfg.fuelStopL) {
+        alert("fuelstop", "bad", "Dochází nafta", `zbývá ~${s.fuelLeft.toFixed(1)} L, topení vypínám`);
+        if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+      } else if (s.fuelLeft <= cfg.fuelWarnL) alert("fuelwarn", "warn", "Málo nafty", `zbývá ~${s.fuelLeft.toFixed(1)} L (odhad)`, 120);
+    }
+    if (s.errorCode) alert("err" + s.errorCode, "bad", "Chyba topení", "E" + String(s.errorCode).padStart(2, "0"));
+    if (s.caseTemp != null && s.caseTemp > cfg.caseMax) alert("case", "bad", "Přehřátí tělesa", `${Math.round(s.caseTemp)} °C (limit ${cfg.caseMax} °C)`, 10);
+    if (s.voltage != null && s.voltage > 5 && s.voltage < cfg.voltMin) alert("volt", "warn", "Slabá baterie", `${s.voltage.toFixed(1)} V`, 60);
+    if (s.co != null && s.co > cfg.coMax) {
+      alert("co", "bad", "OXID UHELNATÝ", `${s.co} ppm – vyvětrej, topení vypínám`, 5);
+      if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+    }
+  }
+  // Most hlídá i ztrátu spojení s topením.
+  setInterval(() => {
+    if (role === "remote" || !connected) return;
+    const age = Date.now() - (state?.updatedAt?.getTime?.() || 0);
+    if (age > 120e3) alert("lost", "warn", "Topení neodpovídá", "přes 2 minuty žádná data z topení", 30);
+  }, 30e3);
+
+  /* -------------------------------- Most -------------------------------- */
+  if (role === "bridge") {
+    api = (path, body) => fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json", ...($("token").value ? { "X-Token": $("token").value } : {}) },
+      body: JSON.stringify(body) }).then(r => r.json());
+    bridge = new Bridge({ token: $("token").value }, {
+      log,
+      getConfigVersion: () => cfg.v || 0,
+      applyConfig: applyRemoteCfg,
+      info: () => ({ heaterConnected: connected && !!state && Date.now() - (state.updatedAt?.getTime?.() || 0) < 60e3,
+        status: pill.text, auto: lastAutoText, log: logLines.slice(-60) }),
+      exec: async (c) => {
+        log("povel z hlavního telefonu: " + JSON.stringify(c));
+        if (c.action === "refuel") return refuel();
+        if (!connected) return;
+        if (c.action === "power") { if (c.on) await t.start(cfg.mode, cfg[cfg.mode]); else await t.power(false); }
+        else if (c.action === "start") await t.start(c.mode, Number(c.value));
+        else if (c.action === "mode") await t.setMode(c.mode);
+        else if (c.action === "level") await t.setLevel(Number(c.value));
+        else if (c.action === "temperature") await t.setTemperature(Number(c.value));
+        else if (c.action === "refuel") refuel();
+      },
+    });
+    api("/api/config", cfg).then(j => applyRemoteCfg(j.config)).catch(() => {});
+    bridge.start();
+    // po obnovení stránky zkusit topení připojit samo (jde jen když to Chrome dovolí)
+    const known = store.get("deviceId", null);
+    if (known && BleTransport.supported()) connect({ knownDeviceId: known }).catch(e => { log("auto-připojení: " + e.message); setPill("err", "Klepni na PŘIPOJIT"); });
+  } else if (role === "remote") {
+    const base = ($("serverUrl").value || "").replace(/\/$/, "");
+    api = (path, body) => fetch(base + path, {
+      method: "POST", headers: { "Content-Type": "application/json", ...($("token").value ? { "X-Token": $("token").value } : {}) },
+      body: JSON.stringify(body) }).then(r => r.json());
+    $("btnConnect").querySelector(".ci").title = "Připojit k mostu";
+    connect().catch(e => setPill("err", e.message));   // dálkově se připojí hned
+  }
+
+  /* ----------------------------- Aktualizace ----------------------------- */
+  // server.py stáhne nové soubory z GitHubu; obě stránky (most i hlavní telefon) se pak obnoví samy.
+  let loadedVersion = null;
+  const tokenHdr = () => $("token").value ? { "X-Token": $("token").value } : {};
+  const versionUrl = () => (role === "remote" ? ($("serverUrl").value || "").replace(/\/$/, "") : "") + "/api/version";
+  if (role !== "ble") {
+    $("updateBox").classList.remove("hidden");
+    fetch(versionUrl(), { headers: tokenHdr() }).then(r => r.json()).then(v => { loadedVersion = v.index; $("updateInfo").textContent += ` Verze ${v.index}.`; }).catch(() => {});
+    setInterval(async () => {
+      try {
+        const v = await (await fetch(versionUrl(), { cache: "no-store", headers: tokenHdr() })).json();
+        if (loadedVersion && v.index && v.index !== loadedVersion) { log("nová verze stránky, obnovuji"); location.reload(); }
+      } catch {}
+    }, 30e3);
+  }
+  $("btnUpdate").addEventListener("click", () => safe(async () => {
+    $("btnUpdate").disabled = true; $("updateInfo").textContent = "Stahuji z GitHubu…";
+    try {
+      const j = await api("/api/update", {});
+      if (!j.ok) throw new Error(j.error || "aktualizace selhala");
+      $("updateInfo").textContent = j.changed.length ? `Aktualizováno: ${j.changed.join(", ")}. Obnovuji…` : "Už máš nejnovější verzi.";
+      if (j.changed.length) setTimeout(() => location.reload(), 4000);
+    } finally { $("btnUpdate").disabled = false; }
+  }));
+
+  /* -------------------- Ztlumený displej pro most (proti vypálení) -------------------- */
+  function updateDim() {
+    if ($("dim").classList.contains("hidden")) return;
+    const s = state;
+    $("dimText").textContent = `Most k topení · ${pill.text}\n` +
+      (s ? `${s.on ? "Topí" : "Vypnuto"} · ${s.cabinTemp ?? "–"} °C · ${s.voltage?.toFixed(1) ?? "–"} V` : "") +
+      (lastAutoText ? `\n${lastAutoText}` : "") + "\nKlepni pro návrat";
+  }
+  function moveDim() {
+    const el = $("dimText");
+    el.style.left = (5 + Math.random() * 40) + "%"; el.style.top = (10 + Math.random() * 60) + "%";
+  }
+  $("btnDim").addEventListener("click", () => { $("dim").classList.remove("hidden"); moveDim(); updateDim(); });
+  $("dim").addEventListener("click", () => $("dim").classList.add("hidden"));
+  setInterval(() => { if (!$("dim").classList.contains("hidden")) { moveDim(); updateDim(); } }, 60e3);
+
+  syncCfgUi();
+  autoTick();
+})();
+
+</script>
+</body>
+</html>

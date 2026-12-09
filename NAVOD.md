@@ -1,0 +1,133 @@
+# Starý telefon jako most k topení – návod
+
+Starý Samsung (S21 nebo S23) leží u topení na nabíječce a drží s ním Bluetooth.
+Hlavní telefon ho ovládá odkudkoli přes Tailscale. Nic se nekupuje, všechny aplikace jsou zdarma.
+
+```
+topení ◄─Bluetooth─► starý telefon: Chrome (stránka „most“) + Termux (server.py)
+                                    ▲
+                                    │ Tailscale (šifrované, odkudkoli)
+                                    ▼
+                           hlavní telefon: Chrome
+```
+
+Automatika (termostat a cyklus) běží **na starém telefonu**. Hlavní telefon jen mění
+nastavení a posílá povely, takže ho klidně můžeš zavřít.
+
+---
+
+## 1. Starý telefon: aplikace
+
+1. **Termux** z F-Droidu: otevři `f-droid.org`, stáhni F-Droid a v něm najdi Termux.
+   (Verze z Google Play je zastaralá, tu nepoužívej.)
+2. **Tailscale** z Google Play. Přihlas se stejným účtem jako na hlavním telefonu.
+3. **Chrome** tam už nejspíš máš.
+## 2. Starý telefon: spuštění serveru v Termuxu
+
+Otevři Termux a napiš (jen poprvé):
+
+```
+pkg update -y && pkg install -y python
+termux-setup-storage
+```
+
+U `termux-setup-storage` povol přístup k souborům.
+
+Stáhni aplikaci z GitHubu (jen poprvé, dál stačí tlačítko „Aktualizovat aplikaci“):
+
+```
+mkdir -p ~/storage/downloads/sunster && cd ~/storage/downloads/sunster
+curl -fLO https://raw.githubusercontent.com/fikefak-svg/Sunster-topeni/main/index.html
+curl -fLO https://raw.githubusercontent.com/fikefak-svg/Sunster-topeni/main/server.py
+```
+
+Pak (a stejně tak po každém restartu telefonu):
+
+```
+termux-wake-lock
+python ~/storage/downloads/sunster/server.py --token TVUJKOD
+```
+
+Místo `TVUJKOD` si vymysli vlastní heslo. Bez něj by mohl topení ovládat kdokoli ve stejné Wi-Fi.
+Termux nech běžet na pozadí, nezavírej ho.
+
+## 3. Starý telefon: stránka „most“
+
+1. **Zavři originální aplikaci Sunster** na obou telefonech. Topení zvládne jen jedno spojení.
+2. V Chrome otevři `http://localhost:8080/#most`.
+3. Otevři **NASTAVENÍ** a vyplň:
+   - PIN: `1234`
+   - MAC / Serial Number: ze Settings → Information v původní aplikaci (nebo nech prázdné, vezme se z názvu topení)
+   - Přístupový kód mostu: stejný jako `TVUJKOD`
+4. Klepni na **Hotovo** a pak na **PŘIPOJIT**. Vyber topení (název začíná `BYD-`).
+   Když se Chrome zeptá na „zařízení v okolí“ nebo polohu, povol to.
+5. Klepni na **Ztlumit displej**. Obrazovka zčerná a jen malý text se občas posune, aby se displej nevypaloval.
+
+## 4. Starý telefon: aby ho Samsung neuspal
+
+- **Nastavení → Péče o baterii a zařízení → Baterie → Limity využití na pozadí → Nikdy neuspávané aplikace:**
+  přidej Termux, Chrome a Tailscale.
+- **Nastavení → Baterie → Ochrana baterie** (případně „Další nastavení baterie“): zapni, aby se baterie
+  nabíjela jen do 80–85 %. Na nabíječce pořád to baterii hodně šetří.
+- **Možnosti pro vývojáře → Nevypínat obrazovku** (Stay awake) – displej při nabíjení nezhasne.
+  Možnosti pro vývojáře zapneš tak, že 7× klepneš na Nastavení → O telefonu → Informace o softwaru → Číslo sestavení.
+- Stránka mostu sama drží displej rozsvícený, dokud je otevřená v popředí.
+- Telefon dej do 5–10 m od topení, Bluetooth dál moc nedosáhne.
+
+## 5. Hlavní telefon
+
+1. Nainstaluj **Tailscale** a přihlas se stejným účtem.
+2. V aplikaci Tailscale najdi starý telefon a opiš jeho adresu `100.x.y.z`.
+3. V Chrome otevři `http://100.x.y.z:8080/`.
+4. V **NASTAVENÍ** vyplň Přístupový kód mostu. Role „Dálkově přes most“ se zvolí sama.
+5. V menu Chrome dej **Přidat na plochu**. Pak to máš jako aplikaci.
+
+Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklus. Všechno se pošle mostu.
+
+---
+
+## Aktualizace
+
+V **NASTAVENÍ → Aktualizovat aplikaci** (na kterémkoli telefonu) si most stáhne nejnovější
+`index.html` a `server.py` z GitHubu, sám se restartuje a obě stránky se obnoví.
+Po obnovení může být potřeba na starém telefonu znovu klepnout na PŘIPOJIT.
+
+## 6. Upozornění do mobilu (zdarma, volitelné)
+
+1. Na hlavní telefon nainstaluj aplikaci **ntfy** (Google Play, zdarma, bez registrace).
+2. V ntfy dej **+** a přihlas se k odběru tématu s dlouhým nesmyslným názvem, třeba `topeni-k8x3q7zz`.
+3. Ve stránce (na kterémkoli telefonu) v **NASTAVENÍ → Upozornění do mobilu přes ntfy** zadej stejné téma.
+
+Most pak pošle upozornění, i když máš stránku zavřenou:
+- dochází nafta (varování) a nafta skoro došla (topení se samo vypne),
+- chyba topení (E-kód), přehřátí tělesa, slabá baterie, oxid uhelnatý (topení se vypne),
+- topení přes 2 minuty neodpovídá, nebo se starý telefon (most) odmlčel.
+
+Kdo zná název tématu, upozornění uvidí taky. Proto ho vymysli dlouhé.
+
+## Nádrž a spotřeba
+
+Topení **neměří hladinu nafty ani příkon**. Posílá jen teplotu v místnosti a tělesa, napětí,
+stupeň, stav a chyby (některé desky i CO a nadmořskou výšku). Nafta je proto **odhad**:
+po natankování klepni na **Natankováno** a appka odečítá spotřebu podle doby běhu a stupně
+(0,16 L/h na stupni 1 až 0,9 L/h na stupni 10, upravíš v Nastavení). Topný výkon je taky jen odhad
+(stupeň × 0,8 kW). Odhad se může lišit o desítky procent, tak si hranice nastav s rezervou.
+
+## Co když…
+
+- **Na hlavním telefonu svítí „Starý telefon (most) je offline“:** stránka mostu v Chrome
+  není otevřená, nebo neběží Termux. Zkontroluj oboje.
+- **„Most běží, topení nepřipojené“:** na starém telefonu klepni na PŘIPOJIT.
+- **Po restartu starého telefonu:** spusť znovu příkazy z kroku 2 a otevři stránku z kroku 3.
+  Pro automatické spuštění Termuxu po restartu existuje doplněk **Termux:Boot** (taky z F-Droidu),
+  stránku v Chrome ale musíš otevřít ručně.
+- **Po obnovení stránky se topení nepřipojí samo:** Chrome to dovolí jen s experimentálním
+  přepínačem. V Chrome otevři `chrome://flags`, najdi „Web Bluetooth new permissions backend“
+  a zapni ho. Jinak stačí klepnout na PŘIPOJIT. (Tohle jsem neověřil na skutečném telefonu.)
+- **Povely, které most nestihne do minuty** (třeba byl offline), se zahodí. Topení se tak samo nezapne za hodinu.
+
+## Co ještě nikdo nezkoušel
+
+Celé jsem to vyzkoušel se simulovaným topením (most i dálkové ovládání, zapnutí a termostat).
+Na skutečném topení a Samsungu to zatím nikdo nezkoušel. Kdyby něco nesedělo, zapni
+v Nastavení „Ladicí výpis“ a pošli mi, co tam je.
