@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eceff2">
 <title>Topení Sunster</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Mobilní ovládání naftového topení přes Bluetooth. Velký kulatý ovladač pro nastavení teploty nebo výkonu, tlačítko zapnout, aktuální teplota v místnosti a napětí baterie. Automatika: termostat a opakovaný cyklus topení. Čisté světlé rozhraní ve stylu termostatu.">
 <style>
   /* VOICE: klidný domácí termostat, žádné technické menu
@@ -133,6 +136,14 @@
   .events li.bad { border-left: 4px solid var(--err); } .events li.warn { border-left: 4px solid var(--heat); }
   .events time { color: var(--muted); font-size: 12px; margin-right: 6px; }
   .muted { color: var(--muted); }
+  select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--ring); border-radius: 12px; padding: 10px; min-height: 44px; }
+  .chk { display: flex !important; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .chk input { width: 20px; min-height: 0; accent-color: var(--acc); }
+  .small { font-size: 12px; margin: 8px 0 0; }
+  .stt { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+  .stt th { text-align: right; font-weight: 500; color: var(--muted); font-size: 12px; padding: 4px 0; }
+  .stt td { padding: 6px 0; border-top: 1px solid var(--ring); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stt td:first-child, .stt th:first-child { text-align: left; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -198,7 +209,30 @@
       </div>
     </div>
   </div>
+  <div class="cards" style="margin-top:10px">
+    <div class="card">
+      <div class="cardhead"><div><div class="t">Časové okno</div><div class="d" id="winDesc">topit jen v čase</div></div>
+        <label class="tog"><input type="checkbox" id="winEnabled" aria-label="Časové okno"><i></i></label></div>
+      <div class="opts">
+        <div><label for="winFrom">Od</label><input id="winFrom" type="time" value="22:00"></div>
+        <div><label for="winTo">Do</label><input id="winTo" type="time" value="06:00"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="winInvert"> v tomhle čase naopak netopit</label>
+    </div>
+    <div class="card">
+      <div class="cardhead"><div><div class="t">Proti mrazu</div><div class="d">zapne vždy</div></div>
+        <label class="tog"><input type="checkbox" id="frostEnabled" aria-label="Ochrana proti mrazu"><i></i></label></div>
+      <div class="opts"><div><label for="frostTemp">Pod (°C)</label><input id="frostTemp" inputmode="numeric"></div></div>
+      <p class="muted small">Zapne i při vypnuté automatice, vypne o 3 °C výš.</p>
+    </div>
+  </div>
   <p id="autoInfo">Automatika je vypnutá.</p>
+
+  <div class="card wide tank">
+    <div class="t">Statistiky</div>
+    <table class="stt"><thead><tr><th></th><th>Běh</th><th>Nafta (odhad)</th></tr></thead>
+      <tbody id="statBody"><tr><td colspan="3" class="muted">Zatím žádná data.</td></tr></tbody></table>
+  </div>
 
   <div class="card wide tank">
     <div class="cardhead"><div><div class="t">Nádrž</div><div class="d" id="tankText">zbývá – (odhad podle doby a výkonu)</div></div>
@@ -264,7 +298,9 @@
     <label>Hlídání a upozornění</label>
     <div class="row2">
       <div><label for="caseMax">Těleso max (°C)</label><input id="caseMax" inputmode="numeric"></div>
-      <div><label for="voltMin">Baterie min (V)</label><input id="voltMin" inputmode="decimal"></div>
+      <div><label for="power">Napájení topení</label><select id="power"><option value="battery">Autobaterie 12 V</option><option value="mains">Zásuvka 230 V</option></select></div>
+      <div><label for="voltMin">Varovat pod (V)</label><input id="voltMin" inputmode="decimal"></div>
+      <div id="voltOffBox"><label for="voltOff">Vypnout pod (V)</label><input id="voltOff" inputmode="decimal"></div>
       <div><label for="coMax">CO max (ppm)</label><input id="coMax" inputmode="numeric"></div>
       <div><label for="maxRateLh">Spotřeba na stupeň 10 (L/h)</label><input id="maxRateLh" inputmode="decimal"></div>
     </div>
@@ -804,8 +840,11 @@ class Bridge {
   const DEFAULT_CFG = { v: 0, mode: "temperature", temperature: 22, level: 7,
     thEnabled: false, thHyst: 2, cyEnabled: false, cyEvery: 2, cyFor: 30, cyAnchor: 0,
     tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
-    caseMax: 260, voltMin: 11.5, coMax: 50, ntfy: "" };
-  const NUM_FIELDS = ["tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "coMax"];
+    caseMax: 260, voltMin: 12.0, voltOff: 11.6, coMax: 50, ntfy: "", power: "battery",
+    winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5 };
+  const NUM_FIELDS = ["tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
+  const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled"];
+  const TEXT_FIELDS = ["winFrom", "winTo", "power"];
   let cfg = { ...DEFAULT_CFG };
   try { Object.assign(cfg, JSON.parse(store.get("cfg", "{}"))); } catch {}
 
@@ -815,13 +854,14 @@ class Bridge {
     store.set("cfg", JSON.stringify(cfg));
     if (role !== "ble" && api) api("/api/config", cfg).catch(e => log("nastavení: " + e.message));
     syncCfgUi();
+    if (role !== "remote") setTimeout(() => autoTick(true), 0);   // změna nastavení platí hned
   }
   function applyRemoteCfg(c) {
     if (!c || !(Number(c.v) > Number(cfg.v))) return;
     cfg = { ...DEFAULT_CFG, ...c };
     store.set("cfg", JSON.stringify(cfg));
     syncCfgUi();
-    autoTick();
+    autoTick(true);
   }
 
   let t = null, state = null, connected = false, bridge = null, dragging = false;
@@ -899,7 +939,11 @@ class Bridge {
   function syncCfgUi() {
     if (!dragging && !state?.on) { shown = { mode: cfg.mode, value: cfg[cfg.mode] }; drawDial(); }
     $("thEnabled").checked = !!cfg.thEnabled; $("cyEnabled").checked = !!cfg.cyEnabled;
-    for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
+    for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS, ...TEXT_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
+    for (const f of BOOL_FIELDS) $(f).checked = !!cfg[f];
+    $("winDesc").textContent = cfg.winInvert ? "netopit v čase" : "topit jen v čase";
+    $("voltOffBox").classList.toggle("hidden", cfg.power === "mains");
+    $("voltBox").querySelector("span").textContent = cfg.power === "mains" ? "Napájení" : "Baterie";
   }
 
   function valueFromPointer(e) {
@@ -970,6 +1014,7 @@ class Bridge {
     $("mRate").textContent = s.fuelRate != null ? s.fuelRate.toFixed(2) + " L/h" : "–";
     $("mKw").textContent = s.heatKw != null ? "~" + s.heatKw.toFixed(1) + " kW" : "–";
     renderTank(s.fuelLeft);
+    renderStats(s.stats);
     $("errBox").classList.toggle("err", !!s.errorCode);
     $("mError").textContent = s.errorCode ? "E" + String(s.errorCode).padStart(2, "0") : "OK";
     $("mState").textContent = s.errorCode ? "Chyba" : "Bez chyby";
@@ -1029,9 +1074,14 @@ class Bridge {
   $("cyEnabled").addEventListener("change", () =>
     saveCfg({ cyEnabled: $("cyEnabled").checked, cyAnchor: $("cyEnabled").checked ? Date.now() : cfg.cyAnchor }));
   for (const f of ["thHyst", "cyEvery", "cyFor", ...NUM_FIELDS]) $(f).addEventListener("change", () => saveCfg({ [f]: num($(f).value, DEFAULT_CFG[f]) }));
+  for (const f of BOOL_FIELDS) $(f).addEventListener("change", () => saveCfg({ [f]: $(f).checked }));
+  for (const f of TEXT_FIELDS) $(f).addEventListener("change", () => saveCfg({ [f]: $(f).value }));
   $("ntfy").addEventListener("change", () => saveCfg({ ntfy: $("ntfy").value.trim().replace(/[^A-Za-z0-9_-]/g, "") }));
 
-  let lastServer = null;
+  let lastServer = null, frostActive = false;
+  // Nespouštět, když dochází nafta nebo je slabá autobaterie.
+  const canRun = () => !(state?.fuelLeft != null && state.fuelLeft <= cfg.fuelStopL)
+    && !(cfg.power !== "mains" && state?.voltage > 5 && state.voltage < cfg.voltOff);
   let autoLastCmd = 0, thermoWant = null, wakeLock = null, remoteAutoInfo = null, lastAutoText = "";
   const fmtTime = (ms) => new Date(ms).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
   async function keepAwake(on) {
@@ -1042,9 +1092,20 @@ class Bridge {
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeLock = null; autoTick(); } });
 
+  const minutesOf = (hhmm) => { const [h, m] = String(hhmm || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+  function inWindow(now) {
+    const d = new Date(now), m = d.getHours() * 60 + d.getMinutes(), a = minutesOf(cfg.winFrom), b = minutesOf(cfg.winTo);
+    return a <= b ? (m >= a && m < b) : (m >= a || m < b);   // přes půlnoc
+  }
   function autoDecide(now) {
-    if (!cfg.thEnabled && !cfg.cyEnabled) return { active: false };
+    if (!cfg.thEnabled && !cfg.cyEnabled && !cfg.winEnabled) return { active: false };
     let want = true; const why = [];
+    if (cfg.winEnabled) {
+      const inside = inWindow(now), allowed = cfg.winInvert ? !inside : inside;
+      want = want && allowed;
+      why.push(allowed ? (cfg.winInvert ? `mimo ${cfg.winFrom}–${cfg.winTo}` : `okno ${cfg.winFrom}–${cfg.winTo}`)
+                       : (cfg.winInvert ? `v ${cfg.winFrom}–${cfg.winTo} netopí` : `čeká na ${cfg.winFrom}`));
+    }
     if (cfg.cyEnabled) {
       const every = Math.max(0.25, num(cfg.cyEvery, 2)) * 3600e3, dur = Math.max(1, num(cfg.cyFor, 30)) * 60e3;
       const anchor = Number(cfg.cyAnchor) || now;
@@ -1069,12 +1130,28 @@ class Bridge {
   async function autoTick(force) {
     const info = $("autoInfo");
     if (role === "remote") {
-      const active = cfg.thEnabled || cfg.cyEnabled;
+      const active = cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled;
       info.classList.toggle("active", !!active);
       info.textContent = !active ? "Automatika je vypnutá." : remoteAutoInfo ? "Most: " + remoteAutoInfo : "Automatika běží na mostu.";
       return;
     }
+    // Ochrana proti mrazu: běží i bez automatiky a má přednost.
+    const cab = state?.cabinTemp;
+    if (connected && state && cfg.frostEnabled && cab != null) {
+      if (cab < cfg.frostTemp && !state.on && canRun() && Date.now() - autoLastCmd > 60e3) {
+        frostActive = true; autoLastCmd = Date.now();
+        alert("frost", "warn", "Mráz", `${cab} °C – zapínám topení`, 60);
+        await safe(() => t.start("level", Math.round(cfg.level || 5)));
+        return;
+      }
+      if (frostActive && cab >= cfg.frostTemp + 3) {
+        frostActive = false;
+        if (!(cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled) && state.on) { log("mráz: už je teplo, vypínám"); await safe(() => t.power(false)); return; }
+      }
+    }
     const d = autoDecide(Date.now());
+    if (d.active && d.want && !canRun()) d.want = false;
+    if (frostActive && !d.want) { $("autoInfo").textContent = "Ochrana proti mrazu topí."; return; }
     keepAwake(d.active || role === "bridge");
     info.classList.toggle("active", d.active);
     lastAutoText = d.active ? d.why : "";
@@ -1089,8 +1166,8 @@ class Bridge {
   setInterval(() => autoTick(), 15e3);
 
   function stopAutomation() {
-    if (!cfg.thEnabled && !cfg.cyEnabled) return;
-    saveCfg({ thEnabled: false, cyEnabled: false });
+    if (!cfg.thEnabled && !cfg.cyEnabled && !cfg.winEnabled) return;
+    saveCfg({ thEnabled: false, cyEnabled: false, winEnabled: false });
     autoTick();
   }
 
@@ -1104,16 +1181,44 @@ class Bridge {
     const burning = s.on && (s.stateText ? s.stateText === "Topí" : true);
     s.fuelRate = burning ? rateFor(s.gear ?? s.level ?? 5) : 0;
     s.heatKw = burning ? 8 * (s.gear ?? s.level ?? 5) / 10 : 0;
-    if (Number.isFinite(fuelLeft) && lastFuelT) {
-      const dtH = Math.min(now - lastFuelT, 120e3) / 3600e3;
+    const dtH = lastFuelT ? Math.min(now - lastFuelT, 120e3) / 3600e3 : 0;
+    if (Number.isFinite(fuelLeft) && dtH) {
       fuelLeft = Math.max(0, fuelLeft - s.fuelRate * dtH);
       store.set("fuelLeft", String(fuelLeft));
     }
+    if (burning && dtH) addStats(dtH, s.fuelRate * dtH);
+    s.stats = statsSummary();
     lastFuelT = now;
     s.fuelLeft = Number.isFinite(fuelLeft) ? fuelLeft : null;
     checkAlerts(s);
   }
+  /* Statistiky: hodiny hoření a odhad nafty po dnech (60 dní), od natankování a celkem. */
+  let stats = { days: {}, refuel: { h: 0, l: 0 }, total: { h: 0, l: 0 } };
+  try { Object.assign(stats, JSON.parse(store.get("stats", "{}"))); } catch {}
+  const dayKey = (d) => d.toLocaleDateString("sv-SE");   // YYYY-MM-DD v místním čase
+  function addStats(h, l) {
+    const k = dayKey(new Date()), d = stats.days[k] || (stats.days[k] = { h: 0, l: 0 });
+    for (const x of [d, stats.refuel, stats.total]) { x.h += h; x.l += l; }
+    const keys = Object.keys(stats.days).sort(); while (keys.length > 60) delete stats.days[keys.shift()];
+    store.set("stats", JSON.stringify(stats));
+  }
+  function statsSummary() {
+    const sum = (n) => { let h = 0, l = 0; for (let i = 0; i < n; i++) { const d = stats.days[dayKey(new Date(Date.now() - i * 864e5))]; if (d) { h += d.h; l += d.l; } } return { h, l }; };
+    return { today: sum(1), week: sum(7), month: sum(30), refuel: { ...stats.refuel }, total: { ...stats.total } };
+  }
+  function renderStats(st) {
+    if (!st) return;
+    const fmtH = (h) => h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`;
+    const rows = [["Dnes", st.today], ["7 dní", st.week], ["30 dní", st.month], ["Od natankování", st.refuel], ["Celkem", st.total]];
+    $("statBody").innerHTML = "";
+    for (const [name, v] of rows) {
+      const tr = document.createElement("tr");
+      for (const txt of [name, fmtH(v.h), v.l.toFixed(2) + " L"]) { const td = document.createElement("td"); td.textContent = txt; tr.append(td); }
+      $("statBody").append(tr);
+    }
+  }
   function refuel() {
+    stats.refuel = { h: 0, l: 0 }; store.set("stats", JSON.stringify(stats));
     fuelLeft = cfg.tankL; lastFuelT = Date.now(); store.set("fuelLeft", String(fuelLeft));
     log(`natankováno: ${fuelLeft} L`);
     lastAlert = {};
@@ -1164,7 +1269,14 @@ class Bridge {
     }
     if (s.errorCode) alert("err" + s.errorCode, "bad", "Chyba topení", "E" + String(s.errorCode).padStart(2, "0"));
     if (s.caseTemp != null && s.caseTemp > cfg.caseMax) alert("case", "bad", "Přehřátí tělesa", `${Math.round(s.caseTemp)} °C (limit ${cfg.caseMax} °C)`, 10);
-    if (s.voltage != null && s.voltage > 5 && s.voltage < cfg.voltMin) alert("volt", "warn", "Slabá baterie", `${s.voltage.toFixed(1)} V`, 60);
+    if (s.voltage != null && s.voltage > 5) {
+      if (cfg.power === "mains") {
+        if (s.voltage < cfg.voltMin) alert("volt", "warn", "Slabé napájení", `${s.voltage.toFixed(1)} V – zkontroluj zdroj 230 V`, 60);
+      } else if (s.voltage < cfg.voltOff) {
+        alert("voltoff", "bad", "Vybitá baterie", `${s.voltage.toFixed(1)} V – topení vypínám, ať auto nastartuje`, 30);
+        if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+      } else if (s.voltage < cfg.voltMin) alert("volt", "warn", "Slabá baterie", `${s.voltage.toFixed(1)} V`, 60);
+    }
     if (s.co != null && s.co > cfg.coMax) {
       alert("co", "bad", "OXID UHELNATÝ", `${s.co} ppm – vyvětrej, topení vypínám`, 5);
       if (s.on) { stopAutomation(); safe(() => t.power(false)); }
@@ -1271,7 +1383,9 @@ class Bridge {
     }
     if (s) {
       add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
-      if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", "Baterie", `${s.voltage.toFixed(1)} V (hranice ${cfg.voltMin} V)`);
+      if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", cfg.power === "mains" ? "Napájení (230 V zdroj)" : "Autobaterie",
+        `${s.voltage.toFixed(1)} V (varování pod ${cfg.voltMin} V${cfg.power === "mains" ? "" : `, vypnutí pod ${cfg.voltOff} V`})`);
+      if (cfg.frostEnabled) add("ok", "Proti mrazu", `Hlídá ${cfg.frostTemp} °C` + (frostActive ? ", právě topí." : "."));
       if (s.caseTemp != null) add(s.caseTemp > cfg.caseMax ? "bad" : s.caseTemp > cfg.caseMax - 20 ? "warn" : "ok", "Teplota tělesa", `${Math.round(s.caseTemp)} °C (hranice ${cfg.caseMax} °C)`);
       if (s.co != null) add(s.co > cfg.coMax ? "bad" : "ok", "Oxid uhelnatý", `${s.co} ppm`);
       if (s.cabinTemp != null && (s.cabinTemp < -40 || s.cabinTemp > 60)) add("warn", "Čidlo teploty", `Hlásí ${s.cabinTemp} °C, to vypadá divně.`);

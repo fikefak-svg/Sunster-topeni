@@ -86,6 +86,18 @@ Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklu
 
 ---
 
+## Další funkce
+
+- **Časové okno:** topí jen v nastaveném čase (třeba 22:00–6:00), nebo s „naopak netopit“ v tu dobu netopí.
+  Samo o sobě topí celé okno; s termostatem nebo cyklem jen tehdy, když to dovolí i ony.
+- **Proti mrazu:** když teplota klesne pod nastavenou hodnotu, topení se zapne i při vypnuté automatice
+  a vypne se o 3 °C výš.
+- **Napájení** (Nastavení → Hlídání): *Autobaterie* – pod „Vypnout pod“ topení samo vypne, ať auto nastartuje.
+  *Zásuvka 230 V* – jen upozorní, když zdroj dává málo.
+- **Statistiky:** doba hoření a odhad nafty dnes, za 7 a 30 dní, od natankování a celkem.
+- **Ikona na ploše:** v Chrome menu ⋮ → *Přidat na plochu*. Na hlavním telefonu se otevře v Chrome
+  (adresa přes Tailscale je http, takže to nejde jako úplně samostatná aplikace).
+
 ## Kontrola
 
 Ikona štítu vlevo nahoře otevře **Kontrolu**: seznam všeho, co jde ověřit (spojení s mostem,

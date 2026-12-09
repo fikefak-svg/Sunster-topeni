@@ -96,6 +96,49 @@ def watchdog():
                 warned = False
 
 
+MANIFEST = {
+    "name": "Topení Sunster", "short_name": "Topení", "start_url": "./", "scope": "./",
+    "display": "standalone", "background_color": "#15191d", "theme_color": "#15191d",
+    "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+              {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}],
+}
+_icons = {}
+
+
+def make_icon(size):
+    """Ikona bez knihoven: tmavé pozadí, oranžový oblouk jako na ovladači a plamínek uprostřed."""
+    import math
+    import struct
+    import zlib
+    if size in _icons:
+        return _icons[size]
+    c = size / 2
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = (x + .5 - c) / c, (y + .5 - c) / c
+            r = math.hypot(dx, dy)
+            ang = (math.degrees(math.atan2(dy, dx)) - 135) % 360
+            col = (21, 25, 29)
+            if 0.52 < r < 0.66 and ang <= 270:
+                col = (239, 125, 50)
+            else:
+                # plamínek: kapka, špička nahoře, kulaté dno
+                t = (dy + 0.5) / 0.85   # 0 = špička, 1 = dno
+                if 0 < t < 1:
+                    w = 0.30 * math.sin(math.pi * t) ** 0.8 * t ** 0.6
+                    if abs(dx) < w:
+                        col = (255, 200, 90) if abs(dx) < w * 0.45 and t > 0.45 else (239, 125, 50)
+            row += bytes(col)
+        rows.append(bytes(row))
+    raw = zlib.compress(b"".join(rows), 9)
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+    _icons[size] = png
+    return png
+
+
 def file_version(name):
     """Krátký otisk souboru, aby šlo poznat, jestli je nová verze."""
     import hashlib
@@ -187,6 +230,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if url.path in ("/manifest.json", "/icon-192.png", "/icon-512.png"):
+            if url.path == "/manifest.json":
+                body, ctype = json.dumps(MANIFEST).encode(), "application/manifest+json"
+            else:
+                body, ctype = make_icon(192 if "192" in url.path else 512), "image/png"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "max-age=86400")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
