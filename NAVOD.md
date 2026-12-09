@@ -137,6 +137,10 @@ po natankování klepni na **Natankováno** a appka odečítá spotřebu podle d
 (0,16 L/h na stupni 1 až 0,9 L/h na stupni 10, upravíš v Nastavení). Topný výkon je taky jen odhad
 (stupeň × 0,8 kW). Odhad se může lišit o desítky procent, tak si hranice nastav s rezervou.
 
+**Zpřesnění spotřeby:** dolij nádrž po stejnou rysku jako minule, do políčka **Dolito (L)** napiš, kolik se vešlo,
+a klepni **Natankováno**. Aplikace porovná skutečnost se svým odhadem a opraví ho (poprvé úplně, pak průměruje).
+Potřebuje aspoň půl hodiny hoření od minulého natankování.
+
 ## Co když…
 
 - **Na hlavním telefonu svítí „Starý telefon (most) je offline“:** stránka mostu v Chrome

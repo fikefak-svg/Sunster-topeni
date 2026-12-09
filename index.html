@@ -242,6 +242,7 @@
   <div class="card wide tank">
     <div class="cardhead"><div><div class="t">Nádrž</div><div class="d" id="tankText">zbývá – (odhad podle doby a výkonu)</div></div>
       <button class="smallbtn" id="btnRefuel">Natankováno</button></div>
+    <div class="opts"><div style="grid-column:1/-1"><label for="refillL">Dolito (L) – nepovinné, zpřesní odhad</label><input id="refillL" inputmode="decimal" placeholder="např. 2,4"></div></div>
     <div class="bar"><i id="tankBar"></i></div>
     <div class="opts three">
       <div><label for="tankL">Objem (L)</label><input id="tankL" inputmode="decimal"></div>
@@ -855,7 +856,7 @@ class Bridge {
     tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
     caseMax: 260, voltMin: 12.0, voltOff: 11.6, coMax: 50, ntfy: "", power: "battery",
     winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5,
-    flameGuard: true };
+    flameGuard: true, fuelFactor: 1, fuelCalN: 0 };
   const NUM_FIELDS = ["thLevel", "tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
   const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled", "flameGuard"];
   const TEXT_FIELDS = ["winFrom", "winTo", "power"];
@@ -1220,7 +1221,7 @@ class Bridge {
   // Topení nehlásí hladinu nafty ani příkon. Nafta se odhaduje z doby běhu a stupně
   // (spotřeba lineárně mezi stupněm 1 a 10), topný výkon jako podíl z 8 kW.
   let fuelLeft = num(store.get("fuelLeft", ""), NaN), lastFuelT = 0, seenAlert = Date.now();
-  const rateFor = (gear) => cfg.minRateLh + (cfg.maxRateLh - cfg.minRateLh) * (Math.max(1, Math.min(10, gear)) - 1) / 9;
+  const rateFor = (gear) => (Number(cfg.fuelFactor) > 0 ? Number(cfg.fuelFactor) : 1) * (cfg.minRateLh + (cfg.maxRateLh - cfg.minRateLh) * (Math.max(1, Math.min(10, gear)) - 1) / 9);
   function telemetry(s) {
     const now = Date.now();
     const burning = s.burning ?? s.on;
@@ -1262,7 +1263,21 @@ class Bridge {
       $("statBody").append(tr);
     }
   }
-  function refuel() {
+  // Kalibrace: „Dolito (L)“ vs. odhad od minulého natankování → oprava odhadu spotřeby.
+  function calibrate(addedL) {
+    const est = stats.refuel.l, h = stats.refuel.h;
+    if (!(addedL > 0)) return;
+    if (!(est >= 0.2 && h >= 0.5)) { log(`kalibrace: málo dat (hoření ${h.toFixed(1)} h, odhad ${est.toFixed(2)} L)`); return "Na kalibraci je potřeba aspoň půl hodiny hoření od minulého natankování."; }
+    const ratio = Math.max(0.3, Math.min(3, addedL / est)), old = Number(cfg.fuelFactor) > 0 ? Number(cfg.fuelFactor) : 1;
+    const n = Number(cfg.fuelCalN) || 0, w = n === 0 ? 1 : 0.5;          // poprvé celá oprava, pak průměrovat
+    const f = Math.max(0.2, Math.min(5, old * (1 - w + w * ratio)));
+    log(`kalibrace: dolito ${addedL} L, odhad ${est.toFixed(2)} L za ${h.toFixed(1)} h → koeficient ${old.toFixed(2)} → ${f.toFixed(2)}`);
+    saveCfg({ fuelFactor: Math.round(f * 1000) / 1000, fuelCalN: n + 1 });
+    return `Skutečně ${(addedL / h).toFixed(2)} L/h, odhad byl ${(est / h).toFixed(2)} L/h. Odhad opraven.`;
+  }
+  function refuel(addedL) {
+    const msg = calibrate(Number(addedL));
+    if (msg) alert("cal", "warn", "Spotřeba", msg, 0);
     stats.refuel = { h: 0, l: 0 }; store.set("stats", JSON.stringify(stats));
     fuelLeft = cfg.tankL; lastFuelT = Date.now(); store.set("fuelLeft", String(fuelLeft));
     log(`natankováno: ${fuelLeft} L`);
@@ -1279,10 +1294,12 @@ class Bridge {
     $("tankText").textContent = known
       ? `zbývá ~${left.toFixed(1)} L z ${cfg.tankL} L (odhad)` + (state?.fuelRate ? `, vydrží ~${(left / state.fuelRate).toFixed(1)} h` : "")
       : "klepni na Natankováno, až bude plná";
+    if (Number(cfg.fuelCalN) > 0) $("tankText").textContent += ` · spotřeba kalibrována ${cfg.fuelCalN}× (×${Number(cfg.fuelFactor).toFixed(2)})`;
   }
   $("btnRefuel").addEventListener("click", () => {
-    if (role === "remote") safe(() => t?.cmd ? t.cmd({ action: "refuel" }) : null);
-    else refuel();
+    const added = num($("refillL").value, 0); $("refillL").value = "";
+    if (role === "remote") safe(() => t?.cmd ? t.cmd({ action: "refuel", added }) : null);
+    else refuel(added);
   });
 
   let lastAlert = {};
@@ -1373,7 +1390,7 @@ class Bridge {
         wakeLock: !!wakeLock, visible: document.visibilityState === "visible" }),
       exec: async (c) => {
         log("povel z hlavního telefonu: " + JSON.stringify(c));
-        if (c.action === "refuel") return refuel();
+        if (c.action === "refuel") return refuel(c.added);
         if (!connected) return;
         if (c.action === "power") { if (c.on) await t.start(cfg.mode, cfg[cfg.mode]); else await t.power(false); }
         else if (c.action === "start") await t.start(c.mode, Number(c.value));
