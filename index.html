@@ -1323,25 +1323,32 @@ class Bridge {
   $("alertClose").addEventListener("click", () => $("alertBar").classList.add("hidden"));
 
   /* Hlídání plamene (možná došla nafta):
-   * 1) topení tvrdí, že hoří (krok 2–3), ale těleso za poslední 3 min spadlo o 40 °C a víc,
-   * 2) topení zapaluje 3× během 20 minut (běžně jednou na start).
+   * 1) topení celé 3 min „Topí“ stejným stupněm, ale těleso spadlo o 60 °C+ a je pod 120 °C,
+   * 2) zapalování se 2× za 20 minut nepovede (krok Zapalování skončí jinak než Topí).
    * V obou případech upozornit a vypnout, ať svíčka nezapaluje naprázdno. */
   const flameHist = [], ignitions = [];
   let lastStep = null;
   function checkFlame(s) {
     const now = Date.now();
-    if (s.step === 2 && lastStep !== 2) ignitions.push(now);
-    lastStep = s.step;
+    // Počítají se jen nepovedená zapálení: krok „Zapalování“ skončil jinak než „Topí“.
+    // (Běžné usnutí u cíle a nové zapálení se nepočítá.)
+    if (lastStep === 2 && s.step != null && s.step !== 2 && s.step !== 3) ignitions.push(now);
+    if (s.step != null) lastStep = s.step;
     while (ignitions.length && now - ignitions[0] > 20 * 60e3) ignitions.shift();
-    if (s.caseTemp != null) flameHist.push({ t: now, c: s.caseTemp, burning: !!s.burning });
+    if (s.caseTemp != null) flameHist.push({ t: now, c: s.caseTemp, step: s.step, on: !!s.on, gear: s.gear ?? s.level ?? null });
     while (flameHist.length && now - flameHist[0].t > 3 * 60e3) flameHist.shift();
     if (!cfg.flameGuard || !s.on) return;
-    const max = Math.max(...flameHist.filter(h => h.burning).map(h => h.c));
-    if (s.burning && s.step === 3 && Number.isFinite(max) && max - s.caseTemp >= 40) {
+    // Zhasnutí: celé 3 min „Topí“ se stejným stupněm (topení samo neubíralo), těleso spadlo o 60 °C+
+    // a je už pod 120 °C. Když topení u cílové teploty ubírá výkon, těleso chladne taky – to se nehlásí.
+    const span = flameHist.length ? now - flameHist[0].t : 0;
+    const steady = span >= 150e3 && flameHist.every(h => h.on && h.step === 3 && h.gear === flameHist[0].gear);
+    const nearTarget = s.mode === "temperature" && s.targetTemp != null && s.cabinTemp != null && s.cabinTemp >= s.targetTemp - 2;
+    const max = Math.max(...flameHist.map(h => h.c));
+    if (steady && !nearTarget && s.step === 3 && max - s.caseTemp >= 60 && s.caseTemp < 120) {
       alert("flame", "bad", "Plamen zhasl", `těleso spadlo z ${Math.round(max)} na ${Math.round(s.caseTemp)} °C – možná došla nafta, vypínám`, 30);
       stopAutomation(); safe(() => t.power(false)); flameHist.length = 0;
-    } else if (ignitions.length >= 3) {
-      alert("ignite", "bad", "Opakované zapalování", `${ignitions.length}× za 20 min – možná došla nafta nebo vzduch v palivu, vypínám`, 30);
+    } else if (ignitions.length >= 2) {
+      alert("ignite", "bad", "Opakované zapalování", `${ignitions.length}× se nepovedlo zapálit za 20 min – možná došla nafta nebo vzduch v palivu, vypínám`, 30);
       stopAutomation(); safe(() => t.power(false)); ignitions.length = 0;
     }
   }
@@ -1472,7 +1479,7 @@ class Bridge {
       add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
       if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", cfg.power === "mains" ? "Napájení (230 V zdroj)" : "Autobaterie",
         `${s.voltage.toFixed(1)} V (varování pod ${cfg.voltMin} V${cfg.power === "mains" ? "" : `, vypnutí pod ${cfg.voltOff} V`})`);
-      add(cfg.flameGuard ? "ok" : "off", "Hlídání plamene", cfg.flameGuard ? `Zapnuté. Zapalování za 20 min: ${ignitions.length}×.` : "Vypnuté (Nastavení → Hlídání).");
+      add(cfg.flameGuard ? "ok" : "off", "Hlídání plamene", cfg.flameGuard ? `Zapnuté. Nepovedená zapálení za 20 min: ${ignitions.length}×.` : "Vypnuté (Nastavení → Hlídání).");
       if (cfg.frostEnabled) add("ok", "Proti mrazu", `Hlídá ${cfg.frostTemp} °C` + (frostActive ? ", právě topí." : "."));
       if (s.caseTemp != null) add(s.caseTemp > cfg.caseMax ? "bad" : s.caseTemp > cfg.caseMax - 20 ? "warn" : "ok", "Teplota tělesa", `${Math.round(s.caseTemp)} °C (hranice ${cfg.caseMax} °C)`);
       if (s.co != null) add(s.co > cfg.coMax ? "bad" : "ok", "Oxid uhelnatý", `${s.co} ppm`);
