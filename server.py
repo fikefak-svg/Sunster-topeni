@@ -307,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if url.path == "/api/command":
-            if body.get("action") not in ("power", "start", "mode", "level", "temperature", "refuel"):
+            if body.get("action") not in ("power", "start", "mode", "level", "temperature", "refuel", "gauge"):
                 self.send_json({"error": "unknown action"}, 400)
                 return
             body["t"] = time.time()

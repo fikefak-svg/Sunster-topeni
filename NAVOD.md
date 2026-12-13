@@ -88,6 +88,12 @@ Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklu
 
 ## Další funkce
 
+- **Plán:** karta Plán → *Upravit* → *Přidat čas*. Každý čas má start, délku, režim (teplota nebo stupeň) a dny.
+  Na začátku topení zapne, na konci vypne (pokud ho nechce termostat nebo jiná automatika). Když ho během
+  plánu vypneš ručně, nechá ho vypnuté. Plán má přednost před termostatem a cyklem. Časů může být víc.
+- **Jen aplikace** (Nastavení → Hlídání, zapnuté): topení má vlastní funkci *Auto Start/Stop* – u cíle zhasne
+  a pak se samo znovu zapálí. Aplikace ji při připojení v topení vypne. A když se topení zapne a aplikace mu
+  to neřekla, upozorní a vypne ho. Pozor: to platí i pro zapnutí ovladačem u topení – pak tuhle volbu vypni.
 - **Termostat:** zapne, když teplota klesne pod „Zapnout pod“, a vypne až nad „Vypnout nad“ (třeba 20 → 25 °C).
   *Výkon Auto* = topení dostane cíl „Vypnout nad“ a výkon si řídí samo (daleko od cíle naplno, u cíle ubírá).
   *Výkon 1–10* = topí pořád tímhle stupněm, dokud nedosáhne „Vypnout nad“.
@@ -139,9 +145,10 @@ po natankování klepni na **Natankováno** a appka odečítá spotřebu podle d
 (0,16 L/h na stupni 1 až 0,9 L/h na stupni 10, upravíš v Nastavení). Topný výkon je taky jen odhad
 (stupeň × 0,8 kW). Odhad se může lišit o desítky procent, tak si hranice nastav s rezervou.
 
-**Zpřesnění spotřeby:** dolij nádrž po stejnou rysku jako minule, do políčka **Dolito (L)** napiš, kolik se vešlo,
-a klepni **Natankováno**. Aplikace porovná skutečnost se svým odhadem a opraví ho (poprvé úplně, pak průměruje).
-Potřebuje aspoň půl hodiny hoření od minulého natankování.
+**Ukazatel v %:** občas napiš do **Ukazatel na nádrži (%)**, kolik nádrž ukazuje, a klepni **Zapsat stav**.
+Aplikace podle toho opraví odhad, a když od posledního zápisu ubylo aspoň 20 % (a hořelo se aspoň půl hodiny),
+porovná skutečnou spotřebu se svým odhadem a odhad spotřeby opraví (poprvé úplně, pak průměruje).
+Při tankování napiš, na kolik % jsi dolil (prázdné = plná), a klepni **Natankováno**.
 
 ## Co když…
 

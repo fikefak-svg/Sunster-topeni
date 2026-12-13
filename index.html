@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#eceff2">
+<meta name="theme-color" content="#111111">
 <title>Topení Sunster</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -21,7 +21,7 @@
     --card: light-dark(#ffffff, #222830); --ink: light-dark(#37474f, #e6ebef); --muted: light-dark(#8a979f, #8c98a2);
     --ring: light-dark(#d6dde1, #2c343c); --knob: light-dark(#f7f8f9, #2a313a);
     --acc: #1e9ac4; --heat: #ef7d32; --err: #d9534f; --soft: light-dark(#e3f2f8, #19323d); }
-  :root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+  
   * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; }
   body { background: linear-gradient(var(--bg), var(--bg2)); min-height: 100vh; color: var(--ink);
@@ -123,6 +123,8 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--acc); border-radius: 99px; transition: width .4s; }
   .bar i.low { background: var(--err); }
   .opts.three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .gauge { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin-top: 12px; }
+  .gauge label { font-size: 12px; color: var(--muted); display: block; }
   .smallbtn { background: var(--soft); color: var(--acc); border-radius: 12px; padding: 10px 14px; font-weight: 600; font-size: 14px; min-height: 44px; flex: none; }
   .alert { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--err); color: #fff; border-radius: 14px; padding: 12px 14px; margin: 8px 0; font-weight: 500; }
   .alert.warn { background: var(--heat); }
@@ -149,6 +151,45 @@
   .stt th { text-align: right; font-weight: 500; color: var(--muted); font-size: 12px; padding: 4px 0; }
   .stt td { padding: 6px 0; border-top: 1px solid var(--ring); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .stt td:first-child, .stt th:first-child { text-align: left; }
+
+  /* Barvy: červená / černá / šedá, vysoký kontrast i na denním světle */
+  :root { color-scheme: light;
+    --bg: #d6d6d6; --bg2: #c2c2c2; --card: #f7f7f7; --ink: #111; --muted: #4d4d4d;
+    --ring: #a3a3a3; --knob: #ffffff; --acc: #c62828; --arc: #1a1a1a; --heat: #d50000; --err: #b71c1c; --soft: #e3e3e3; }
+  .card, .stat, .seg { border: 1px solid #b0b0b0; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  header h1 { color: #111; }
+  #connPill.ok { color: #1b5e20; font-weight: 600; } #connPill.busy { color: #e65100; font-weight: 600; } #connPill.err { color: var(--err); font-weight: 600; }
+  .face { background: radial-gradient(circle at 40% 30%, #fff, #e6e6e6); border: 2px solid #1a1a1a; }
+  .heatstate { color: var(--heat); }
+  .steps .pm { background: #1a1a1a; color: #fff; }
+  .seg button { color: #333; }
+  .seg button.on { background: var(--acc); color: #fff; }
+  .tog i { background: #9e9e9e; }
+  .tog input:checked + i { background: var(--acc); }
+  input, select { background: #fff; border-color: #8f8f8f; color: #111; }
+  .smallbtn { background: #1a1a1a; color: #fff; }
+  .closebtn { background: var(--acc); }
+  nav { background: #111; box-shadow: 0 -2px 12px rgba(0,0,0,.4); }
+  nav button { color: #f2f2f2; }
+  nav .ci { background: #3d3d3d; color: #fff; }
+  #btnPower.is-on .ci { background: var(--acc); color: #fff; }
+  #btnConnect.connected .ci { background: #fff; color: #111; }
+  .alert.warn { background: #e65100; }
+  .notice.bridge { background: #1a1a1a; color: #fff; } .notice.bridge button { background: var(--acc); }
+  #autoInfo.active { color: var(--acc); font-weight: 600; }
+  .bar i { background: #1a1a1a; } .bar i.low { background: var(--err); }
+  .chk input, .radio input { accent-color: var(--acc); }
+  .sheet > div { background: var(--card); }
+  .sched { border: 1px solid #9e9e9e; border-radius: 14px; padding: 10px; margin-top: 10px; background: #fff; }
+  .sched label { margin: 0 0 2px !important; font-size: 12px !important; }
+  .sched-top { display: grid; grid-template-columns: 56px 1fr 1fr 40px; gap: 8px; align-items: end; }
+  .sched-top .tog { align-self: center; }
+  .sched-mid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 8px; }
+  .sched .del { height: 44px; border-radius: 10px; background: #e0e0e0; color: var(--err); font-size: 18px; font-weight: 700; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+  .days button { min-height: 38px; border-radius: 8px; background: #e0e0e0; color: #333; font-size: 13px; font-weight: 600; }
+  .days button.on { background: #1a1a1a; color: #fff; }
+  #schedCard .cardhead { gap: 8px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -171,8 +212,8 @@
   <div class="dialwrap" id="dial" aria-label="Nastavená hodnota">
     <svg viewBox="0 0 300 300" aria-hidden="true">
       <path id="track" fill="none" stroke="var(--ring)" stroke-width="10" stroke-linecap="round"/>
-      <path id="arc" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round"/>
-      <circle id="knobDot" r="17" fill="var(--acc)" stroke="#fff" stroke-width="5"/>
+      <path id="arc" fill="none" stroke="var(--arc)" stroke-width="10" stroke-linecap="round"/>
+      <circle id="knobDot" r="17" fill="var(--arc)" stroke="#fff" stroke-width="5"/>
     </svg>
     <div class="face">
       <div class="big" id="targetVal">22<small>°C</small></div>
@@ -199,6 +240,11 @@
     <div class="stat"><b id="mKw">–</b><span>Topný výkon (odhad)</span></div>
   </div>
 
+  <div class="card wide" id="schedCard" style="margin-bottom:10px">
+    <div class="cardhead"><div><div class="t">Plán</div><div class="d" id="schedDesc">žádné časy</div></div>
+      <button class="smallbtn" id="btnSched">Upravit</button>
+      <label class="tog"><input type="checkbox" id="schedEnabled" aria-label="Plán"><i></i></label></div>
+  </div>
   <div class="cards">
     <div class="card">
       <div class="cardhead"><div><div class="t">Termostat</div><div class="d">zapne pod, vypne nad</div></div>
@@ -242,7 +288,9 @@
   <div class="card wide tank">
     <div class="cardhead"><div><div class="t">Nádrž</div><div class="d" id="tankText">zbývá – (odhad podle doby a výkonu)</div></div>
       <button class="smallbtn" id="btnRefuel">Natankováno</button></div>
-    <div class="opts"><div style="grid-column:1/-1"><label for="refillL">Dolito (L) – nepovinné, zpřesní odhad</label><input id="refillL" inputmode="decimal" placeholder="např. 2,4"></div></div>
+    <div class="gauge"><div><label for="gaugePct">Ukazatel na nádrži (%)</label><input id="gaugePct" inputmode="numeric" placeholder="např. 60"></div>
+      <button class="smallbtn" id="btnGauge">Zapsat stav</button></div>
+    <p class="muted small">Občas zapiš, kolik % ukazuje nádrž – aplikace podle toho opraví odhad i spotřebu. Při tankování napiš, na kolik % jsi dolil (prázdné = plná), a klepni Natankováno.</p>
     <div class="bar"><i id="tankBar"></i></div>
     <div class="opts three">
       <div><label for="tankL">Objem (L)</label><input id="tankL" inputmode="decimal"></div>
@@ -260,6 +308,13 @@
 
 <div id="dim" class="hidden"><div id="dimText"></div></div>
 
+<div class="sheet hidden" id="schedSheet"><div>
+  <h2>Plán</h2>
+  <p>V zadaný čas topení zapne na zadanou dobu a pak ho vypne (pokud ho nechce termostat nebo jiná automatika). Když ho během plánu vypneš ručně, nechá ho vypnuté. Dny: označené = kdy se spouští, všechny = každý den.</p>
+  <div id="schedList"></div>
+  <button class="smallbtn" id="schedAdd" style="width:100%;margin-top:12px">+ Přidat čas</button>
+  <button class="closebtn" id="schedClose">Hotovo</button>
+</div></div>
 <div class="sheet hidden" id="checkSheet">
   <div>
     <h2>Kontrola</h2>
@@ -310,7 +365,8 @@
       <div><label for="coMax">CO max (ppm)</label><input id="coMax" inputmode="numeric"></div>
       <div><label for="maxRateLh">Spotřeba na stupeň 10 (L/h)</label><input id="maxRateLh" inputmode="decimal"></div>
     </div>
-    <label class="chk"><input type="checkbox" id="flameGuard" checked> Hlídat zhasnutí plamene a opakované zapalování (při problému vypne)</label>
+    <label class="chk"><input type="checkbox" id="appOnly" checked> Topení řídí jen aplikace (vypne Auto Start/Stop v topení; když se zapne samo, vypne ho)</label>
+<label class="chk"><input type="checkbox" id="flameGuard" checked> Hlídat zhasnutí plamene a opakované zapalování (při problému vypne)</label>
     <label for="ntfy">Upozornění do mobilu přes ntfy (téma)</label>
     <input id="ntfy" autocomplete="off" placeholder="např. topeni-k8x3q7 (nech prázdné = vypnuto)">
     <p>Nainstaluj si na hlavní telefon aplikaci <b>ntfy</b> (zdarma) a přihlas se k odběru stejného tématu. Most pak pošle upozornění, i když máš stránku zavřenou. Téma si vymysli dlouhé a nesmyslné, kdo ho zná, upozornění uvidí.</p>
@@ -406,6 +462,14 @@ const SunsterProtocol = (() => {
     s.co = co < 6553 ? co : null;
     if (s.mode === "level" || s.mode === "ventilation") s.level = Math.max(1, Math.min(10, runParam));
     if (s.mode === "temperature") { s.targetTemp = runParam; s.level = Math.max(1, Math.min(10, d[13])); }
+    // Nastavení V2.1 (bajty 34–42). 42 = Auto Start/Stop (topení se samo zapíná/vypíná podle teploty).
+    if (d.length >= 43) {
+      s.autoStartStop = d[42] === 255 ? null : d[42] === 1;
+      s.startupDiff = d[39] === 255 ? null : d[39];
+      s.shutdownDiff = d[40] === 255 ? null : d[40];
+      const unit = (v, a, b) => (v >> 4) !== 0x0F ? (v & 0x0F) : (a.includes(v & 0x0F) ? 128 : b.includes(v & 0x0F) ? 129 : 255);
+      s.settings = [unit(d[20], [0, 2], [1, 3]), unit(d[17], [0], [1]), 0, 0, ...d.slice(34, 43)];
+    }
     const display = d[15], fault = d[16];
     s.errorCode = fault >= 128 ? display : (display & 0x3F);
     return s;
@@ -643,7 +707,7 @@ class BleTransport {
   gotStatus(s) {
     // Krok běhu (stejné kódy jako v Home Assistant): 0 pohotovost, 1 autotest, 2 zapalování, 3 topí, 4 chladne, 6 ventilace.
     // „Zapnuto“ znamená jen, že topení je aktivní; hoří jen v krocích 1–3. Při dosažení teploty
-    // (Auto Start/Stop) zůstane zapnuté, ale přejde do pohotovosti.
+    // (Auto Start/Stop) zůstane zapnuté, ale přejde do pohotovosti a samo se znovu zapálí.
     const STEP = { 0: "Pohotovost", 1: "Autotest", 2: "Zapalování", 3: "Topí", 4: "Chladne", 5: "Pohotovost", 6: "Ventilace" };
     s.burning = s.on && [1, 2, 3].includes(s.step);
     if (s.on) s.stateText = STEP[s.step] ?? `Krok ${s.step}`;
@@ -699,6 +763,7 @@ class BleTransport {
 
   rememberState(s) {
     this.last.on = s.on;
+    if (s.settings) this.lastSettings = s.settings;
     if (s.mode === "level" && s.level) { this.last.mode = 1; this.last.param = s.level; }
     else if (s.mode === "temperature" && s.targetTemp != null) { this.last.mode = 2; this.last.param = s.targetTemp; }
     else if (s.mode === "ventilation" && s.level) { this.last.mode = 3; this.last.param = s.level; }
@@ -728,6 +793,14 @@ class BleTransport {
   async setTemperature(t) {
     if (this.family === "aa") { await this.aa(4, t, "teplota " + t); return this.refreshSoon(); }
     return this.run(true, 2, t, "teplota " + t);
+  }
+  // Vypnout/zapnout Auto Start/Stop v topení (CBFF 03/01: celé nastavení zpět, změněn jen poslední bajt).
+  async setAutoStartStop(on) {
+    const st = this.lastSettings;
+    if (this.family !== "cbff" || !st || st[st.length - 1] === 255) throw new Error("topení tohle nastavení nepodporuje");
+    const payload = Array.from(st); payload[payload.length - 1] = on ? 1 : 0;
+    await this.write(SunsterProtocol.buildFeaa(0x03, 0x01, payload), `auto start/stop ${on ? "zap" : "vyp"}`);
+    return this.refreshSoon();
   }
   // zapnout rovnou v daném režimu s danou hodnotou
   async start(mode, value) {
@@ -856,9 +929,9 @@ class Bridge {
     tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
     caseMax: 260, voltMin: 12.0, voltOff: 11.6, coMax: 50, ntfy: "", power: "battery",
     winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5,
-    flameGuard: true, fuelFactor: 1, fuelCalN: 0 };
+    flameGuard: true, appOnly: true, schedEnabled: false, schedule: [], fuelFactor: 1, fuelCalN: 0 };
   const NUM_FIELDS = ["thLevel", "tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
-  const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled", "flameGuard"];
+  const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled", "flameGuard", "appOnly"];
   const TEXT_FIELDS = ["winFrom", "winTo", "power"];
   let cfg = { ...DEFAULT_CFG };
   try { Object.assign(cfg, JSON.parse(store.get("cfg", "{}"))); } catch {}
@@ -957,6 +1030,8 @@ class Bridge {
     for (const f of ["thOn", "thOff", "cyEvery", "cyFor", ...NUM_FIELDS, ...TEXT_FIELDS, "ntfy"]) if (document.activeElement !== $(f)) $(f).value = cfg[f];
     for (const f of BOOL_FIELDS) $(f).checked = !!cfg[f];
     $("winDesc").textContent = cfg.winInvert ? "netopit v čase" : "topit jen v čase";
+    $("schedEnabled").checked = !!cfg.schedEnabled;
+    if (window.__schedReady) { renderSchedDesc(); if ($("schedSheet").classList.contains("hidden")) renderSchedList(); }
     $("voltOffBox").classList.toggle("hidden", cfg.power === "mains");
     $("voltBox").querySelector("span").textContent = cfg.power === "mains" ? "Napájení" : "Baterie";
   }
@@ -1045,6 +1120,88 @@ class Bridge {
     updateDim();
   }
 
+  /* ------------------------------ Plán – obrazovka ------------------------------ */
+  function renderSchedDesc() {
+    const list = (cfg.schedule || []).filter(e => e.on !== false);
+    const occ = activeSched(Date.now());
+    $("schedDesc").textContent = !list.length ? "žádné časy – klepni Upravit" : !cfg.schedEnabled ? `${list.length}× čas, plán je vypnutý`
+      : occ ? `teď topí do ${fmtTime(occ.end)}, ${schedWhat(occ.e)}` : nextSchedText(Date.now()).replace("Plán: ", "");
+  }
+  function saveSched(list) { saveCfg({ schedule: list }); renderSchedDesc(); }
+  function renderSchedList() {
+    const box = $("schedList"); box.innerHTML = "";
+    const list = cfg.schedule || [];
+    if (!list.length) { box.innerHTML = '<p class="muted">Zatím žádný čas. Klepni na „Přidat čas“.</p>'; return; }
+    list.forEach((e, i) => {
+      const row = document.createElement("div"); row.className = "sched";
+      row.innerHTML = `
+        <div class="sched-top">
+          <label class="tog"><input type="checkbox" data-f="on" aria-label="Zapnuto"><i></i></label>
+          <div><label>Start</label><input type="time" data-f="time"></div>
+          <div><label>Na (h)</label><input inputmode="decimal" data-f="hours"></div>
+          <button class="del" aria-label="Smazat">✕</button>
+        </div>
+        <div class="sched-mid">
+          <div><label>Režim</label><select data-f="mode"><option value="temperature">Teplota (°C)</option><option value="level">Výkon (1–10)</option></select></div>
+          <div><label data-l="value">Teplota</label><input inputmode="numeric" data-f="value"></div>
+        </div>
+        <div class="days">${ALL_DAYS.map(d => `<button data-d="${d}">${DAYS[d]}</button>`).join("")}</div>`;
+      const q = (f) => row.querySelector(`[data-f="${f}"]`);
+      q("on").checked = e.on !== false; q("time").value = e.time || "13:00"; q("hours").value = String(e.hours ?? 2).replace(".", ",");
+      q("mode").value = e.mode || "temperature"; q("value").value = e.value ?? 23;
+      row.querySelector('[data-l="value"]').textContent = q("mode").value === "level" ? "Stupeň" : "Teplota (°C)";
+      const days = entryDays(e);
+      row.querySelectorAll("[data-d]").forEach(b => b.classList.toggle("on", days.includes(Number(b.dataset.d))));
+      const update = (patch) => { const l = (cfg.schedule || []).map(x => x.id === e.id ? { ...x, ...patch } : x); Object.assign(e, patch); saveSched(l); };
+      q("on").addEventListener("change", () => update({ on: q("on").checked }));
+      q("time").addEventListener("change", () => q("time").value && update({ time: q("time").value }));
+      q("hours").addEventListener("change", () => { const h = Math.max(0.1, Math.min(24, num(q("hours").value, 2))); q("hours").value = String(h).replace(".", ","); update({ hours: h }); });
+      q("mode").addEventListener("change", () => {
+        const m = q("mode").value, v = m === "level" ? 5 : 22; q("value").value = v;
+        row.querySelector('[data-l="value"]').textContent = m === "level" ? "Stupeň" : "Teplota (°C)"; update({ mode: m, value: v });
+      });
+      q("value").addEventListener("change", () => { const [, v] = schedArgs({ mode: q("mode").value, value: q("value").value }); q("value").value = v; update({ value: v }); });
+      row.querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", () => {
+        b.classList.toggle("on");
+        const sel = [...row.querySelectorAll("[data-d].on")].map(x => Number(x.dataset.d));
+        if (!sel.length) { b.classList.add("on"); return; }          // aspoň jeden den
+        update({ days: sel.length === 7 ? [] : sel });
+      }));
+      row.querySelector(".del").addEventListener("click", () => { saveSched((cfg.schedule || []).filter(x => x.id !== e.id)); renderSchedList(); });
+      box.append(row);
+    });
+  }
+  $("btnSched").addEventListener("click", () => { renderSchedList(); $("schedSheet").classList.remove("hidden"); });
+  $("schedClose").addEventListener("click", () => { $("schedSheet").classList.add("hidden"); autoTick(true); });
+  $("schedSheet").addEventListener("click", (ev) => { if (ev.target === $("schedSheet")) $("schedSheet").classList.add("hidden"); });
+  $("schedAdd").addEventListener("click", () => {
+    const e = { id: Date.now().toString(36), on: true, time: "13:00", hours: 2, mode: "temperature", value: 23, days: [] };
+    saveSched([...(cfg.schedule || []), e]); renderSchedList();
+    if (!cfg.schedEnabled) { saveCfg({ schedEnabled: true }); }
+  });
+  $("schedEnabled").addEventListener("change", () => { saveCfg({ schedEnabled: $("schedEnabled").checked }); renderSchedDesc(); });
+  window.__schedReady = true; renderSchedDesc();
+
+  /* ------------- Topení poslouchá jen aplikaci (žádné vlastní zapínání) ------------- */
+  // 1) Auto Start/Stop v topení vypnout (jinak se u cíle zhasne a pak se samo znovu zapálí).
+  // 2) Když se topení zapne a aplikace mu to v posledních 2 min neřekla → upozornit a vypnout.
+  let lastAppCmd = 0, prevOn = null, assTries = 0, assLast = 0;
+  function guardHeater(s) {
+    if (cfg.appOnly && s.autoStartStop === true && Date.now() - assLast > 60e3) {
+      assLast = Date.now(); assTries++;
+      if (assTries <= 3) { log("topení má zapnutý Auto Start/Stop – vypínám ho"); safe(() => t.setAutoStartStop(false)); }
+      else if (assTries === 4) alert("ass", "warn", "Auto Start/Stop", "nepodařilo se ho v topení vypnout – topení se může zapínat samo", 240);
+    }
+    if (s.autoStartStop === false && assTries) { log("Auto Start/Stop v topení vypnutý"); assTries = 0; }
+    if (prevOn === false && s.on && Date.now() - lastAppCmd > 120e3) {
+      if (cfg.appOnly) {
+        alert("selfon", "bad", "Topení se zaplo samo", "nezapnula ho aplikace – vypínám (nastavení: Jen aplikace)", 10);
+        lastAppCmd = Date.now(); safe(() => t.power(false));
+      } else alert("selfon", "warn", "Topení se zaplo samo", "nezapnula ho aplikace (třeba ovladač u topení)", 10);
+    }
+    prevOn = !!s.on;
+  }
+
   /* ----------------------------- Připojení ----------------------------- */
   function transportOpts(extra) {
     return {
@@ -1065,7 +1222,10 @@ class Bridge {
     t = role === "remote" ? new ServerTransport(transportOpts(extra)) : new BleTransport(transportOpts(extra));
     t.onLog(log);
     t.onStatus((kind, text) => { setPill(kind, text); if (role === "bridge" && bridge) bridge.push(null); });
-    t.onState((s) => { render(s); autoTick(); });
+    if (role !== "remote") for (const m of ["power", "start", "setMode", "setLevel", "setTemperature"]) {
+      const orig = t[m].bind(t); t[m] = (...a) => { lastAppCmd = Date.now(); return orig(...a); };
+    }
+    t.onState((s) => { if (role !== "remote") guardHeater(s); render(s); autoTick(); });
     if (t.onServer) t.onServer((j) => {
       applyRemoteCfg(j.config);
       lastServer = j;
@@ -1165,10 +1325,59 @@ class Bridge {
     }
     return [cfg.mode, cfg[cfg.mode]];
   }
+  /* ------------------------------ Plán ------------------------------
+   * Položky: { id, on, time "HH:MM", hours, mode "temperature"|"level", value, days [0=Ne..6=So] }.
+   * Na začátku výskytu topení zapne (jednou – když ho pak vypneš ručně, nechá ho vypnuté),
+   * na konci vypne, pokud ho nechce jiná automatika. Plán má přednost před ostatní automatikou. */
+  const DAYS = ["Ne", "Po", "Út", "St", "Čt", "Pá", "So"], ALL_DAYS = [1, 2, 3, 4, 5, 6, 0];
+  const fmtHours = (h) => { h = num(h, 1); return h < 1 ? `${Math.round(h * 60)} min` : `${String(Math.round(h * 100) / 100).replace(".", ",")} h`; };
+  const entryDays = (e) => Array.isArray(e.days) && e.days.length ? e.days : ALL_DAYS;
+  const hm = (e) => { const [h, m] = String(e.time || "0:0").split(":").map(Number); return [h || 0, m || 0]; };
+  function schedOccurrence(e, now) {
+    const [hh, mm] = hm(e), dur = Math.max(0.1, num(e.hours, 1)) * 3600e3;
+    for (const back of [0, 1]) {
+      const d = new Date(now); d.setDate(d.getDate() - back); d.setHours(hh, mm, 0, 0);
+      if (!entryDays(e).includes(d.getDay())) continue;
+      const start = d.getTime(), end = start + dur;
+      if (now >= start && now < end) return { e, start, end, key: `${e.id}@${start}` };
+    }
+    return null;
+  }
+  function activeSched(now) {
+    if (!cfg.schedEnabled) return null;
+    for (const e of cfg.schedule || []) { if (e.on === false) continue; const o = schedOccurrence(e, now); if (o) return o; }
+    return null;
+  }
+  function nextSched(now) {
+    let best = null;
+    for (const e of cfg.schedule || []) {
+      if (e.on === false) continue;
+      const [hh, mm] = hm(e);
+      for (let i = 0; i < 8; i++) {
+        const d = new Date(now); d.setDate(d.getDate() + i); d.setHours(hh, mm, 0, 0);
+        if (d.getTime() <= now || !entryDays(e).includes(d.getDay())) continue;
+        if (!best || d.getTime() < best.t) best = { e, t: d.getTime() };
+        break;
+      }
+    }
+    return best;
+  }
+  const schedArgs = (e) => e.mode === "level" ? ["level", Math.max(1, Math.min(10, Math.round(num(e.value, 5))))]
+                                              : ["temperature", Math.max(8, Math.min(36, Math.round(num(e.value, 22))))];
+  const schedWhat = (e) => { const [m, v] = schedArgs(e); return m === "level" ? `stupeň ${v}` : `${v} °C`; };
+  function nextSchedText(now) {
+    const n = nextSched(now);
+    if (!n) return "Plán: žádný další čas.";
+    const d = new Date(n.t), today = new Date(now).toDateString() === d.toDateString();
+    const tomorrow = new Date(now + 864e5).toDateString() === d.toDateString();
+    return `Plán: další start ${today ? "dnes" : tomorrow ? "zítra" : DAYS[d.getDay()]} v ${n.e.time} na ${fmtHours(n.e.hours)}, ${schedWhat(n.e)}.`;
+  }
+  let schedKey = store.get("schedKey", "") || null;
+
   async function autoTick(force) {
     const info = $("autoInfo");
     if (role === "remote") {
-      const active = cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled;
+      const active = cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled || cfg.schedEnabled;
       info.classList.toggle("active", !!active);
       info.textContent = !active ? "Automatika je vypnutá." : remoteAutoInfo ? "Most: " + remoteAutoInfo : "Automatika běží na mostu.";
       return;
@@ -1187,13 +1396,36 @@ class Bridge {
         if (!(cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled) && state.on) { log("mráz: už je teplo, vypínám"); await safe(() => t.power(false)); return; }
       }
     }
+    // Plán
+    const occ = activeSched(Date.now());
+    if (occ) {
+      const [m, v] = schedArgs(occ.e), why = `plán do ${fmtTime(occ.end)} (${schedWhat(occ.e)})`;
+      info.classList.add("active"); lastAutoText = why; keepAwake(true);
+      if (!connected || !state) { info.textContent = "Plán čeká na připojení: " + why; return; }
+      info.textContent = "Plán: " + why + (schedKey === occ.key && !state.on ? " – vypnuto ručně" : "");
+      if (schedKey !== occ.key && canRun()) {
+        schedKey = occ.key; store.set("schedKey", schedKey); autoLastCmd = Date.now();
+        log(`plán: zapínám (${why})`);
+        await safe(() => t.start(m, v));
+      } else if (schedKey === occ.key && state.on && Date.now() - autoLastCmd > 15e3 &&
+                 (m !== state.mode || (m === "level" ? state.level !== v : state.targetTemp !== v))) {
+        autoLastCmd = Date.now(); log(`plán: nastavuji ${schedWhat(occ.e)}`);
+        await safe(() => t.start(m, v));
+      }
+      return;
+    }
+    if (schedKey && connected && state) {
+      schedKey = null; store.set("schedKey", "");
+      const d0 = autoDecide(Date.now());
+      if (state.on && !frostActive && !(d0.active && d0.want)) { autoLastCmd = Date.now(); log("plán: konec, vypínám"); await safe(() => t.power(false)); return; }
+    }
     const d = autoDecide(Date.now());
     if (d.active && d.want && !canRun()) d.want = false;
     if (frostActive && !d.want) { $("autoInfo").textContent = "Ochrana proti mrazu topí."; return; }
     keepAwake(d.active || role === "bridge");
     info.classList.toggle("active", d.active);
-    lastAutoText = d.active ? d.why : "";
-    if (!d.active) { info.textContent = "Automatika je vypnutá."; return; }
+    lastAutoText = d.active ? d.why : cfg.schedEnabled ? nextSchedText(Date.now()) : "";
+    if (!d.active) { info.classList.toggle("active", !!cfg.schedEnabled); info.textContent = cfg.schedEnabled ? nextSchedText(Date.now()) : "Automatika je vypnutá."; return; }
     if (!connected || !state) { info.textContent = "Automatika čeká na připojení. " + d.why; return; }
     info.textContent = "Automatika: " + d.why;
     // Termostat topí, ale s jiným výkonem / cílem, než je nastaveno → srovnat.
@@ -1209,7 +1441,7 @@ class Bridge {
     log(`automatika: ${d.want ? "zapínám" : "vypínám"} (${d.why})`);
     await safe(() => d.want ? t.start(...startArgs()) : t.power(false));
   }
-  setInterval(() => autoTick(), 15e3);
+  setInterval(() => { autoTick(); renderSchedDesc(); }, 15e3);
 
   function stopAutomation() {
     if (!cfg.thEnabled && !cfg.cyEnabled && !cfg.winEnabled) return;
@@ -1263,26 +1495,42 @@ class Bridge {
       $("statBody").append(tr);
     }
   }
-  // Kalibrace: „Dolito (L)“ vs. odhad od minulého natankování → oprava odhadu spotřeby.
-  function calibrate(addedL) {
-    const est = stats.refuel.l, h = stats.refuel.h;
-    if (!(addedL > 0)) return;
-    if (!(est >= 0.2 && h >= 0.5)) { log(`kalibrace: málo dat (hoření ${h.toFixed(1)} h, odhad ${est.toFixed(2)} L)`); return "Na kalibraci je potřeba aspoň půl hodiny hoření od minulého natankování."; }
-    const ratio = Math.max(0.3, Math.min(3, addedL / est)), old = Number(cfg.fuelFactor) > 0 ? Number(cfg.fuelFactor) : 1;
-    const n = Number(cfg.fuelCalN) || 0, w = n === 0 ? 1 : 0.5;          // poprvé celá oprava, pak průměrovat
+  /* Nádrž podle ukazatele v % (na boku nádrže).
+   * „Zapsat stav“: přepíše odhad podle ukazatele a když od posledního zápisu ubylo aspoň 20 % nádrže
+   * (a hořelo se aspoň 30 min), porovná skutečnou spotřebu s odhadem a odhad opraví (poprvé celý, pak průměr).
+   * „Natankováno“: nádrž na zadaných % (prázdné = 100 %). */
+  let gaugeBase = null;
+  try { gaugeBase = JSON.parse(store.get("gaugeBase", "null")); } catch {}
+  const setBase = (pct) => { gaugeBase = { pct, l: stats.total.l, h: stats.total.h }; store.set("gaugeBase", JSON.stringify(gaugeBase)); };
+  const setFuelPct = (pct) => { fuelLeft = pct / 100 * cfg.tankL; lastFuelT = Date.now(); store.set("fuelLeft", String(fuelLeft)); renderTank(fuelLeft); };
+  function calibrateFrom(actualL, estL, h) {
+    const ratio = Math.max(0.3, Math.min(3, actualL / estL)), old = Number(cfg.fuelFactor) > 0 ? Number(cfg.fuelFactor) : 1;
+    const n = Number(cfg.fuelCalN) || 0, w = n === 0 ? 1 : 0.5;
     const f = Math.max(0.2, Math.min(5, old * (1 - w + w * ratio)));
-    log(`kalibrace: dolito ${addedL} L, odhad ${est.toFixed(2)} L za ${h.toFixed(1)} h → koeficient ${old.toFixed(2)} → ${f.toFixed(2)}`);
+    log(`kalibrace: skutečně ${actualL.toFixed(2)} L, odhad ${estL.toFixed(2)} L za ${h.toFixed(1)} h → koeficient ${old.toFixed(2)} → ${f.toFixed(2)}`);
     saveCfg({ fuelFactor: Math.round(f * 1000) / 1000, fuelCalN: n + 1 });
-    return `Skutečně ${(addedL / h).toFixed(2)} L/h, odhad byl ${(est / h).toFixed(2)} L/h. Odhad opraven.`;
+    return `Skutečně ${(actualL / h).toFixed(2).replace(".", ",")} L/h, odhad byl ${(estL / h).toFixed(2).replace(".", ",")} L/h. Odhad opraven.`;
   }
-  function refuel(addedL) {
-    const msg = calibrate(Number(addedL));
-    if (msg) alert("cal", "warn", "Spotřeba", msg, 0);
+  function gauge(pct) {
+    pct = Math.max(0, Math.min(100, Number(pct)));
+    if (!Number.isFinite(pct)) return;
+    if (gaugeBase && pct > gaugeBase.pct + 3) return refuel(pct);      // víc než minule → dotankováno
+    let msg;
+    if (gaugeBase) {
+      const actual = (gaugeBase.pct - pct) / 100 * cfg.tankL, est = stats.total.l - gaugeBase.l, h = stats.total.h - gaugeBase.h;
+      if (gaugeBase.pct - pct >= 20 && h >= 0.5 && est > 0.05) { msg = calibrateFrom(actual, est, h); setBase(pct); }
+      else msg = `Zapsáno ${pct} %. Na zpřesnění spotřeby musí od posledního zápisu ubýt aspoň 20 % (zatím ${Math.max(0, gaugeBase.pct - pct)} %).`;
+    } else { setBase(pct); msg = `Zapsáno ${pct} %. Při dalším zápisu se podle toho zpřesní spotřeba.`; }
+    setFuelPct(pct);
+    log(`nádrž podle ukazatele: ${pct} %`);
+    alert("cal", "warn", "Nádrž", msg, 0);
+  }
+  function refuel(pct) {
+    pct = Number(pct) > 0 ? Math.min(100, Number(pct)) : 100;
     stats.refuel = { h: 0, l: 0 }; store.set("stats", JSON.stringify(stats));
-    fuelLeft = cfg.tankL; lastFuelT = Date.now(); store.set("fuelLeft", String(fuelLeft));
-    log(`natankováno: ${fuelLeft} L`);
+    setBase(pct); setFuelPct(pct);
+    log(`natankováno: ${pct} % (${fuelLeft.toFixed(1)} L)`);
     lastAlert = {};
-    renderTank(fuelLeft);
   }
   function renderTank(left) {
     const known = left != null && Number.isFinite(left);
@@ -1292,15 +1540,18 @@ class Bridge {
     $("mFuel").textContent = known ? left.toFixed(1) + " L" : "–";
     $("fuelBox").classList.toggle("warn", known && left <= cfg.fuelWarnL);
     $("tankText").textContent = known
-      ? `zbývá ~${left.toFixed(1)} L z ${cfg.tankL} L (odhad)` + (state?.fuelRate ? `, vydrží ~${(left / state.fuelRate).toFixed(1)} h` : "")
+      ? `zbývá ~${Math.round(left / cfg.tankL * 100)} % (${left.toFixed(1)} L z ${cfg.tankL} L, odhad)` + (state?.fuelRate ? `, vydrží ~${(left / state.fuelRate).toFixed(1)} h` : "")
       : "klepni na Natankováno, až bude plná";
     if (Number(cfg.fuelCalN) > 0) $("tankText").textContent += ` · spotřeba kalibrována ${cfg.fuelCalN}× (×${Number(cfg.fuelFactor).toFixed(2)})`;
   }
-  $("btnRefuel").addEventListener("click", () => {
-    const added = num($("refillL").value, 0); $("refillL").value = "";
-    if (role === "remote") safe(() => t?.cmd ? t.cmd({ action: "refuel", added }) : null);
-    else refuel(added);
-  });
+  const tankCmd = (action) => {
+    const pct = num($("gaugePct").value, NaN); $("gaugePct").value = "";
+    if (action === "gauge" && !Number.isFinite(pct)) { alert("cal", "warn", "Nádrž", "Napiš, kolik % ukazuje nádrž.", 0); return; }
+    if (role === "remote") safe(() => t?.cmd ? t.cmd({ action, pct: Number.isFinite(pct) ? pct : null }) : null);
+    else action === "gauge" ? gauge(pct) : refuel(pct);
+  };
+  $("btnGauge").addEventListener("click", () => tankCmd("gauge"));
+  $("btnRefuel").addEventListener("click", () => tankCmd("refuel"));
 
   let lastAlert = {};
   function alert(key, level, title, msg, repeatMin = 30) {
@@ -1397,14 +1648,14 @@ class Bridge {
         wakeLock: !!wakeLock, visible: document.visibilityState === "visible" }),
       exec: async (c) => {
         log("povel z hlavního telefonu: " + JSON.stringify(c));
-        if (c.action === "refuel") return refuel(c.added);
+        if (c.action === "refuel") return refuel(c.pct);
+        if (c.action === "gauge") return gauge(c.pct);
         if (!connected) return;
         if (c.action === "power") { if (c.on) await t.start(cfg.mode, cfg[cfg.mode]); else await t.power(false); }
         else if (c.action === "start") await t.start(c.mode, Number(c.value));
         else if (c.action === "mode") await t.setMode(c.mode);
         else if (c.action === "level") await t.setLevel(Number(c.value));
         else if (c.action === "temperature") await t.setTemperature(Number(c.value));
-        else if (c.action === "refuel") refuel();
       },
     });
     api("/api/config", cfg).then(j => applyRemoteCfg(j.config)).catch(() => {});
@@ -1479,6 +1730,8 @@ class Bridge {
       add(s.errorCode ? "bad" : "ok", "Chyby topení", s.errorCode ? `Topení hlásí chybu E${String(s.errorCode).padStart(2, "0")}.` : "Topení nehlásí žádnou chybu.");
       if (s.voltage != null) add(s.voltage < cfg.voltMin ? "bad" : s.voltage < cfg.voltMin + 0.5 ? "warn" : "ok", cfg.power === "mains" ? "Napájení (230 V zdroj)" : "Autobaterie",
         `${s.voltage.toFixed(1)} V (varování pod ${cfg.voltMin} V${cfg.power === "mains" ? "" : `, vypnutí pod ${cfg.voltOff} V`})`);
+      if (s.autoStartStop != null) add(s.autoStartStop ? (cfg.appOnly ? "warn" : "off") : "ok", "Vlastní zapínání topení (Auto Start/Stop)",
+        s.autoStartStop ? (cfg.appOnly ? "Zapnuté – aplikace ho zkouší vypnout." : "Zapnuté – topení se u cíle vypne a pak samo zapne.") : "Vypnuté – topení zapíná jen aplikace nebo ovladač.");
       add(cfg.flameGuard ? "ok" : "off", "Hlídání plamene", cfg.flameGuard ? `Zapnuté. Nepovedená zapálení za 20 min: ${ignitions.length}×.` : "Vypnuté (Nastavení → Hlídání).");
       if (cfg.frostEnabled) add("ok", "Proti mrazu", `Hlídá ${cfg.frostTemp} °C` + (frostActive ? ", právě topí." : "."));
       if (s.caseTemp != null) add(s.caseTemp > cfg.caseMax ? "bad" : s.caseTemp > cfg.caseMax - 20 ? "warn" : "ok", "Teplota tělesa", `${Math.round(s.caseTemp)} °C (hranice ${cfg.caseMax} °C)`);
@@ -1487,7 +1740,7 @@ class Bridge {
       add(s.fuelLeft == null ? "warn" : s.fuelLeft <= cfg.fuelStopL ? "bad" : s.fuelLeft <= cfg.fuelWarnL ? "warn" : "ok", "Nafta (odhad)",
         s.fuelLeft == null ? "Neznámá – po natankování klepni na Natankováno." : `Zbývá ~${s.fuelLeft.toFixed(1)} L z ${cfg.tankL} L.`);
     }
-    const autoOn = cfg.thEnabled || cfg.cyEnabled;
+    const autoOn = cfg.thEnabled || cfg.cyEnabled || cfg.schedEnabled;
     add(autoOn ? "ok" : "off", "Automatika", autoOn ? (role === "remote" ? (remoteAutoInfo || "Zapnutá, běží na mostu.") : (lastAutoText || "Zapnutá.")) : "Vypnutá.");
     if (role !== "ble") add(cfg.ntfy ? "ok" : "warn", "Upozornění do mobilu", cfg.ntfy ? `ntfy téma nastavené. Ověř tlačítkem dole.` : "Není nastavené téma ntfy – upozornění uvidíš jen na stránce.");
     if (versionInfo) {
