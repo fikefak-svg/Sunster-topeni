@@ -145,7 +145,7 @@ po natankování klepni na **Natankováno** a appka odečítá spotřebu podle d
 (0,16 L/h na stupni 1 až 0,9 L/h na stupni 10, upravíš v Nastavení). Topný výkon je taky jen odhad
 (stupeň × 0,8 kW). Odhad se může lišit o desítky procent, tak si hranice nastav s rezervou.
 
-**Ukazatel v %:** občas napiš do **Ukazatel na nádrži (%)**, kolik nádrž ukazuje, a klepni **Zapsat stav**.
+**Ukazatel v %:** občas klepni na stupnici v aplikaci na číslo nebo čárku podle boku nádrže (mezi čísly jsou 2 čárky, 1 čárka ≈ 8 %), nebo napiš % ručně, a klepni **Zapsat stav**.
 Aplikace podle toho opraví odhad, a když od posledního zápisu ubylo aspoň 20 % (a hořelo se aspoň půl hodiny),
 porovná skutečnou spotřebu se svým odhadem a odhad spotřeby opraví (poprvé úplně, pak průměruje).
 Při tankování napiš, na kolik % jsi dolil (prázdné = plná), a klepni **Natankováno**.

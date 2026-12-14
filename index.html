@@ -190,6 +190,13 @@
   .days button { min-height: 38px; border-radius: 8px; background: #e0e0e0; color: #333; font-size: 13px; font-weight: 600; }
   .days button.on { background: #1a1a1a; color: #fff; }
   #schedCard .cardhead { gap: 8px; }
+  .scale { display: grid; grid-template-columns: repeat(13, 1fr); gap: 2px; margin-top: 12px; align-items: end; }
+  .scale button { min-height: 46px; padding: 0; border-radius: 6px; background: #e0e0e0; color: #111; font-weight: 700; font-size: 13px; display: grid; align-items: end; justify-items: center; }
+  .scale button.tick { font-size: 0; }
+  .scale button.tick::after { content: ""; width: 3px; height: 16px; background: #1a1a1a; border-radius: 2px; margin-bottom: 8px; }
+  .scale button.num::after { content: ""; width: 3px; height: 26px; background: #1a1a1a; border-radius: 2px; margin-bottom: 4px; }
+  .scale button.num { grid-template-rows: auto 1fr; padding-top: 2px; }
+  .scale button.on { background: var(--acc); color: #fff; } .scale button.on::after { background: #fff !important; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -288,6 +295,8 @@
   <div class="card wide tank">
     <div class="cardhead"><div><div class="t">Nádrž</div><div class="d" id="tankText">zbývá – (odhad podle doby a výkonu)</div></div>
       <button class="smallbtn" id="btnRefuel">Natankováno</button></div>
+    <div class="scale" id="gaugeScale" aria-label="Stupnice nádrže – klepni na čárku"></div>
+    <div class="muted small" id="gaugeHint">Klepni na číslo nebo čárku podle stupnice na boku nádrže.</div>
     <div class="gauge"><div><label for="gaugePct">Ukazatel na nádrži (%)</label><input id="gaugePct" inputmode="numeric" placeholder="např. 60"></div>
       <button class="smallbtn" id="btnGauge">Zapsat stav</button></div>
     <p class="muted small">Občas zapiš, kolik % ukazuje nádrž – aplikace podle toho opraví odhad i spotřebu. Při tankování napiš, na kolik % jsi dolil (prázdné = plná), a klepni Natankováno.</p>
@@ -1550,8 +1559,25 @@ class Bridge {
     if (role === "remote") safe(() => t?.cmd ? t.cmd({ action, pct: Number.isFinite(pct) ? pct : null }) : null);
     else action === "gauge" ? gauge(pct) : refuel(pct);
   };
-  $("btnGauge").addEventListener("click", () => tankCmd("gauge"));
-  $("btnRefuel").addEventListener("click", () => tankCmd("refuel"));
+  // Stupnice jako na boku nádrže: čísla 0/25/50/75/100, mezi nimi 2 čárky (1 čárka ≈ 8,3 %).
+  const SCALE = Array.from({ length: 13 }, (_, i) => Math.round(i * 100 / 12));
+  const scaleText = (p) => { const i = SCALE.indexOf(p), base = Math.floor(i / 3) * 25, k = i % 3;
+    return k === 0 ? `${p} %` : `${base} % + ${k} ${k === 1 ? "čárka" : "čárky"} ≈ ${p} %`; };
+  SCALE.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.className = i % 3 === 0 ? "num" : "tick"; b.textContent = i % 3 === 0 ? String(p) : "";
+    b.setAttribute("aria-label", scaleText(p));
+    b.addEventListener("click", () => { $("gaugePct").value = p; markScale(); });
+    $("gaugeScale").append(b);
+  });
+  function markScale() {
+    const v = num($("gaugePct").value, NaN);
+    [...$("gaugeScale").children].forEach((b, i) => b.classList.toggle("on", SCALE[i] === v));
+    $("gaugeHint").textContent = SCALE.includes(v) ? `Vybráno: ${scaleText(v)}` : "Klepni na číslo nebo čárku podle stupnice na boku nádrže.";
+  }
+  $("gaugePct").addEventListener("input", markScale);
+  $("btnGauge").addEventListener("click", () => { tankCmd("gauge"); markScale(); });
+  $("btnRefuel").addEventListener("click", () => { tankCmd("refuel"); markScale(); });
 
   let lastAlert = {};
   function alert(key, level, title, msg, repeatMin = 30) {
