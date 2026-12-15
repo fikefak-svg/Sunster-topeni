@@ -376,7 +376,16 @@ def main():
     TOKEN = args.token or None
     load_config()
     threading.Thread(target=watchdog, daemon=True).start()
-    srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
+    class QuietServer(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request, client_address):
+            # Telefon zavře spojení předčasně (přepnutí sítě, Tailscale, zavřená karta) – není to chyba.
+            if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, TimeoutError)):
+                return
+            super().handle_error(request, client_address)
+
+    srv = QuietServer(("0.0.0.0", args.port), Handler)
     srv.daemon_threads = True
     print(f"Most běží na portu {args.port}. Na tomhle telefonu otevři v Chrome:")
     print(f"  http://localhost:{args.port}/#most")
