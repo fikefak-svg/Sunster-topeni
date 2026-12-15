@@ -937,6 +937,9 @@ class Bridge {
     return "ble";
   }
   let role = initialRole();
+  // Stránka načtená přímo ze serveru mostu (přes Tailscale) mluví vždy se stejným serverem – uložená adresa se ignoruje.
+  const servedByBridge = location.protocol === "http:" && !isLocal;
+  const serverBase = () => servedByBridge ? "" : ($("serverUrl").value || "").replace(/\/$/, "");
 
   /* ---------------- Nastavení automatiky a předvoleb (sdílené s mostem) --------------- */
   const DEFAULT_CFG = { v: 0, mode: "temperature", temperature: 22, level: 7,
@@ -1012,7 +1015,11 @@ class Bridge {
   function setPill(kind, text) {
     pill = { kind, text }; const p = $("connPill"); p.textContent = text; p.className = kind;
     if (/neodpovídá|odmítlo/.test(text)) showLog(true);
+    if (/přístupový kód/.test(text) && !askedToken) {   // chybí / špatný token → rovnou otevřít Nastavení
+      askedToken = true; $("sheet").classList.remove("hidden"); $("token").focus();
+    }
   }
+  let askedToken = false;
   async function safe(fn) {
     try { await fn(); } catch (e) { log("chyba: " + e.message); setPill("err", e.message.slice(0, 60)); }
   }
@@ -1220,7 +1227,7 @@ class Bridge {
   function transportOpts(extra) {
     return {
       pin: $("pin").value || "1234", mac: $("mac").value, pollSeconds: $("poll").value,
-      serverUrl: $("serverUrl").value, token: $("token").value,
+      serverUrl: serverBase(), token: $("token").value,
       onMacFound: (k) => { const m = k.match(/../g).join(":"); $("mac").value = m; store.set("mac", m); },
       onDevice: (id) => store.set("deviceId", id),
       ...extra,
@@ -1695,7 +1702,7 @@ class Bridge {
     const known = store.get("deviceId", null);
     if (known && BleTransport.supported()) connect({ knownDeviceId: known }).catch(e => { log("auto-připojení: " + e.message); setPill("err", "Klepni na PŘIPOJIT"); });
   } else if (role === "remote") {
-    const base = ($("serverUrl").value || "").replace(/\/$/, "");
+    const base = serverBase();
     api = (path, body) => fetch(base + path, {
       method: "POST", headers: { "Content-Type": "application/json", ...($("token").value ? { "X-Token": $("token").value } : {}) },
       body: JSON.stringify(body) }).then(r => r.json());
@@ -1707,7 +1714,7 @@ class Bridge {
   // server.py stáhne nové soubory z GitHubu; obě stránky (most i hlavní telefon) se pak obnoví samy.
   let loadedVersion = null;
   const tokenHdr = () => $("token").value ? { "X-Token": $("token").value } : {};
-  const versionUrl = () => (role === "remote" ? ($("serverUrl").value || "").replace(/\/$/, "") : "") + "/api/version";
+  const versionUrl = () => (role === "remote" ? serverBase() : "") + "/api/version";
   if (role !== "ble") {
     $("updateBox").classList.remove("hidden");
     fetch(versionUrl(), { headers: tokenHdr() }).then(r => r.json()).then(v => { loadedVersion = v.index; $("updateInfo").textContent += ` Verze ${v.index}.`; }).catch(() => {});
@@ -1813,7 +1820,7 @@ class Bridge {
   async function checkVersion() {
     if (role === "ble") return;
     try {
-      const base = role === "remote" ? ($("serverUrl").value || "").replace(/\/$/, "") : "";
+      const base = role === "remote" ? serverBase() : "";
       versionInfo = await (await fetch(base + "/api/version?check=1", { headers: $("token").value ? { "X-Token": $("token").value } : {} })).json();
     } catch (e) { versionInfo = { checkError: e.message }; }
     renderChecks();
