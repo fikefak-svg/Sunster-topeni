@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111111">
+<meta name="color-scheme" content="only light">
 <title>Topení Sunster</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -922,6 +923,11 @@ class Bridge {
   const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
 
   function initialRole() {
+    // Přes Tailscale (http, ne localhost) Bluetooth nefunguje → vždy dálkové ovládání, i když adresa končí #most.
+    if (location.protocol === "http:" && !isLocal) {
+      if (location.hash === "#most") history.replaceState(null, "", location.pathname + location.search);
+      return "remote";
+    }
     if (location.hash === "#most") return "bridge";
     if (location.hash === "#dalkove") return "remote";
     const saved = store.get("role", null);
@@ -984,7 +990,6 @@ class Bridge {
   $("tokenSettings").classList.toggle("hidden", role === "ble");
   $("noBle").classList.toggle("hidden", role === "remote" || BleTransport.supported());
   $("bridgeBar").classList.toggle("hidden", role !== "bridge");
-  if (role === "bridge" && !isLocal) log("Most musí běžet na http://localhost:8080/#most, jinak Bluetooth nepůjde.");
 
   const openSheet = () => $("sheet").classList.remove("hidden");
   $("btnSettings").addEventListener("click", openSheet);
