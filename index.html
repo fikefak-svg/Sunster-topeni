@@ -410,6 +410,9 @@
 </div>
 
 <script>
+window.addEventListener("error", (e) => {
+  try { const p = document.getElementById("connPill"); if (p) { p.textContent = "Chyba stránky: " + e.message; p.className = "err"; } } catch {}
+});
 
 "use strict";
 /* =====================================================================
@@ -1267,7 +1270,7 @@ class Bridge {
     if (!cfg.schedEnabled) { saveCfg({ schedEnabled: true }); }
   });
   $("schedEnabled").addEventListener("change", () => { saveCfg({ schedEnabled: $("schedEnabled").checked }); renderSchedDesc(); });
-  window.__schedReady = true; renderSchedDesc();
+  setTimeout(() => { window.__schedReady = true; renderSchedDesc(); }, 0);   // až po načtení celého skriptu
 
   /* ------------- Topení poslouchá jen aplikaci (žádné vlastní zapínání) ------------- */
   // 1) Auto Start/Stop v topení vypnout (jinak se u cíle zhasne a pak se samo znovu zapálí).
