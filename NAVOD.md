@@ -107,7 +107,10 @@ Teď můžeš točit kolečkem, zapínat a vypínat i nastavit termostat a cyklu
   a vypne se o 3 °C výš.
 - **Napájení** (Nastavení → Hlídání): *Autobaterie* – pod „Vypnout pod“ topení samo vypne, ať auto nastartuje.
   *Zásuvka 230 V* – jen upozorní, když zdroj dává málo.
-- **Statistiky:** doba hoření a odhad nafty dnes, za 7 a 30 dní, od natankování a celkem.
+- **Statistiky:** doba hoření, odhad nafty a peněz dnes, za 7 a 30 dní, od natankování a celkem.
+- **Historie** (karta Statistiky → *Historie*): cena nafty (Kč/L), útrata dnes / 7 dní / 30 dní / celkem,
+  průměr Kč za den (kalendářní i jen dny, kdy se topilo), Kč za hodinu hoření, přehled po dnech a seznam
+  zapnutí (od–do, doba hoření, nafta, Kč, proč se zaplo a vyplo). Vše je odhad, zpřesní ho zápis stavu nádrže.
 - **Ikona na ploše:** v Chrome menu ⋮ → *Přidat na plochu*. Na hlavním telefonu se otevře v Chrome
   (adresa přes Tailscale je http, takže to nejde jako úplně samostatná aplikace).
 

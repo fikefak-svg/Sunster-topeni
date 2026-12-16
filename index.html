@@ -198,6 +198,11 @@
   .scale button.num::after { content: ""; width: 3px; height: 26px; background: #1a1a1a; border-radius: 2px; margin-bottom: 4px; }
   .scale button.num { grid-template-rows: auto 1fr; padding-top: 2px; }
   .scale button.on { background: var(--acc); color: #fff; } .scale button.on::after { background: #fff !important; }
+  .stats.hist { grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: 12px; }
+  .stats.hist .stat:first-child { grid-column: 1 / -1; }
+  .hh { font: 600 20px/1.1 "Barlow Condensed", sans-serif; margin: 16px 0 4px; }
+  .runs li b { display: block; font-weight: 600; font-size: 14px; } .runs li span { font-size: 12px; color: var(--muted); }
+  .runs li.warn { border-left: 4px solid var(--acc); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -288,9 +293,10 @@
   <p id="autoInfo">Automatika je vypnutá.</p>
 
   <div class="card wide tank">
-    <div class="t">Statistiky</div>
-    <table class="stt"><thead><tr><th></th><th>Běh</th><th>Nafta (odhad)</th></tr></thead>
-      <tbody id="statBody"><tr><td colspan="3" class="muted">Zatím žádná data.</td></tr></tbody></table>
+    <div class="cardhead"><div><div class="t">Statistiky</div><div class="d">nafta a peníze jsou odhad</div></div>
+      <button class="smallbtn" id="btnHist">Historie</button></div>
+    <table class="stt"><thead><tr><th></th><th>Běh</th><th>Nafta</th><th>Kč</th></tr></thead>
+      <tbody id="statBody"><tr><td colspan="4" class="muted">Zatím žádná data.</td></tr></tbody></table>
   </div>
 
   <div class="card wide tank">
@@ -318,6 +324,17 @@
 
 <div id="dim" class="hidden"><div id="dimText"></div></div>
 
+<div class="sheet hidden" id="histSheet"><div>
+  <h2>Historie</h2>
+  <div class="gauge"><div><label for="fuelPrice">Cena nafty (Kč/L)</label><input id="fuelPrice" inputmode="decimal"></div></div>
+  <p>Nafta a peníze jsou odhad podle doby hoření a stupně (zpřesní se zápisem stavu nádrže). Změna ceny platí od teď, starší dny si nechají svou.</p>
+  <div class="stats hist" id="histTiles"></div>
+  <h3 class="hh">Po dnech</h3>
+  <table class="stt"><thead><tr><th></th><th>Hoření</th><th>Nafta</th><th>Kč</th></tr></thead><tbody id="histDays"></tbody></table>
+  <h3 class="hh">Zapnutí</h3>
+  <ul class="events runs" id="histRuns"></ul>
+  <button class="closebtn" id="histClose">Zavřít</button>
+</div></div>
 <div class="sheet hidden" id="schedSheet"><div>
   <h2>Plán</h2>
   <p>V zadaný čas topení zapne na zadanou dobu a pak ho vypne (pokud ho nechce termostat nebo jiná automatika). Když ho během plánu vypneš ručně, nechá ho vypnuté. Dny: označené = kdy se spouští, všechny = každý den.</p>
@@ -947,8 +964,8 @@ class Bridge {
     tankL: 5, fuelWarnL: 1, fuelStopL: 0.3, minRateLh: 0.16, maxRateLh: 0.9,
     caseMax: 260, voltMin: 12.0, voltOff: 11.6, coMax: 50, ntfy: "", power: "battery",
     winEnabled: false, winFrom: "22:00", winTo: "06:00", winInvert: false, frostEnabled: false, frostTemp: 5,
-    flameGuard: true, appOnly: true, schedEnabled: false, schedule: [], fuelFactor: 1, fuelCalN: 0 };
-  const NUM_FIELDS = ["thLevel", "tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
+    flameGuard: true, appOnly: true, fuelPrice: 36, schedEnabled: false, schedule: [], fuelFactor: 1, fuelCalN: 0 };
+  const NUM_FIELDS = ["thLevel", "fuelPrice", "tankL", "fuelWarnL", "fuelStopL", "maxRateLh", "caseMax", "voltMin", "voltOff", "coMax", "frostTemp"];
   const BOOL_FIELDS = ["winEnabled", "winInvert", "frostEnabled", "flameGuard", "appOnly"];
   const TEXT_FIELDS = ["winFrom", "winTo", "power"];
   let cfg = { ...DEFAULT_CFG };
@@ -1134,12 +1151,61 @@ class Bridge {
     $("mKw").textContent = s.heatKw != null ? "~" + s.heatKw.toFixed(1) + " kW" : "–";
     renderTank(s.fuelLeft);
     renderStats(s.stats);
+    renderHistory(s.history);
     $("errBox").classList.toggle("err", !!s.errorCode);
     $("mError").textContent = s.errorCode ? "E" + String(s.errorCode).padStart(2, "0") : "OK";
     $("mState").textContent = s.errorCode ? "Chyba" : "Bez chyby";
     if (role === "bridge" && bridge) bridge.push({ ...s, updatedAt: Date.now() });
     updateDim();
   }
+
+  /* ------------------------------ Historie – obrazovka ------------------------------ */
+  function renderHistory(hist) {
+    if (!hist || $("histSheet").classList.contains("hidden")) return;
+    const pr = hist.price ?? price(), kc = (x) => x.kc ?? x.l * pr;
+    const fmtH = (h) => h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")} min`;
+    const fmtL = (l) => `${l.toFixed(2).replace(".", ",")} L`;
+    const days = hist.days || {}, keys = Object.keys(days).sort();
+    const sumDays = (n) => { let h = 0, l = 0, k = 0; for (let i = 0; i < n; i++) { const d = days[dayKey(new Date(Date.now() - i * 864e5))]; if (d) { h += d.h; l += d.l; k += kc(d); } } return { h, l, kc: k }; };
+    const today = sumDays(1), week = sumDays(7), month = sumDays(30), total = hist.total || { h: 0, l: 0 };
+    // průměr za den: přes kalendářní dny od prvního záznamu (max 30), a jen přes dny, kdy se topilo
+    const first = keys.length ? new Date(keys[0] + "T00:00") : new Date();
+    const span = Math.max(1, Math.min(30, Math.round((Date.now() - first) / 864e5) + 1));
+    const heated = keys.filter(k => days[k].h > 0 && new Date(k + "T00:00") > Date.now() - 30 * 864e5);
+    const avgDay = sumDays(span).kc / span, avgHeated = heated.length ? heated.reduce((a, k) => a + kc(days[k]), 0) / heated.length : 0;
+    const perHour = total.h > 0 ? kc(total) / total.h : 0;
+    $("histTiles").innerHTML = [
+      ["Dnes", fmtKc(today.kc), fmtL(today.l)], ["7 dní", fmtKc(week.kc), fmtL(week.l)],
+      ["30 dní", fmtKc(month.kc), fmtL(month.l)], ["Celkem", fmtKc(kc(total)), fmtL(total.l)],
+      ["Průměr za den", fmtKc(avgDay), `za ${span} ${span === 1 ? "den" : span < 5 ? "dny" : "dní"}`],
+      ["Průměr za den topení", fmtKc(avgHeated), `${heated.length}× za 30 dní`],
+      ["Za hodinu hoření", fmtKc(perHour), `cena ${String(pr).replace(".", ",")} Kč/L`],
+    ].map(([a, b, c]) => `<div class="stat"><b>${b}</b><span>${a} · ${c}</span></div>`).join("");
+    const body = $("histDays"); body.innerHTML = "";
+    const dk = keys.slice(-30).reverse();
+    if (!dk.length) body.innerHTML = '<tr><td colspan="4" class="muted">Zatím žádná data.</td></tr>';
+    for (const k of dk) {
+      const d = days[k], [y, m, dd] = k.split("-").map(Number), wd = DAYS[new Date(y, m - 1, dd).getDay()];
+      const tr = document.createElement("tr");
+      for (const txt of [`${wd} ${dd}. ${m}.`, fmtH(d.h), fmtL(d.l), fmtKc(kc(d))]) { const td = document.createElement("td"); td.textContent = txt; tr.append(td); }
+      body.append(tr);
+    }
+    const list = $("histRuns"); list.innerHTML = "";
+    const fmtDT = (ms) => new Date(ms).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+    const all = [...(hist.cur ? [{ ...hist.cur, live: true }] : []), ...(hist.runs || []).slice().reverse()].slice(0, 40);
+    if (!all.length) list.innerHTML = '<li class="muted">Zatím žádné zapnutí.</li>';
+    for (const r of all) {
+      const li = document.createElement("li"); if (r.live) li.className = "warn";
+      const end = r.live ? "teď" : fmtTime(r.end);
+      li.innerHTML = `<b></b><span></span>`;
+      li.querySelector("b").textContent = `${fmtDT(r.start)} – ${end} · ${fmtH(((r.live ? Date.now() : r.end) - r.start) / 3600e3)}`;
+      li.querySelector("span").textContent = `hořelo ${fmtH(r.h)} · ${fmtL(r.l)} · ${fmtKc(kc(r))} · zapnuto: ${r.why}` + (r.live ? "" : ` · vypnuto: ${r.endWhy || "?"}`);
+      list.append(li);
+    }
+  }
+  $("btnHist").addEventListener("click", () => { $("histSheet").classList.remove("hidden"); renderHistory(state?.history); });
+  $("histClose").addEventListener("click", () => $("histSheet").classList.add("hidden"));
+  $("histSheet").addEventListener("click", (ev) => { if (ev.target === $("histSheet")) $("histSheet").classList.add("hidden"); });
 
   /* ------------------------------ Plán – obrazovka ------------------------------ */
   function renderSchedDesc() {
@@ -1217,7 +1283,7 @@ class Bridge {
     if (prevOn === false && s.on && Date.now() - lastAppCmd > 120e3) {
       if (cfg.appOnly) {
         alert("selfon", "bad", "Topení se zaplo samo", "nezapnula ho aplikace – vypínám (nastavení: Jen aplikace)", 10);
-        lastAppCmd = Date.now(); safe(() => t.power(false));
+        lastAppCmd = Date.now(); safe(() => reason("zaplo se samo – vypnuto aplikací") && t.power(false));
       } else alert("selfon", "warn", "Topení se zaplo samo", "nezapnula ho aplikace (třeba ovladač u topení)", 10);
     }
     prevOn = !!s.on;
@@ -1266,7 +1332,7 @@ class Bridge {
   $("btnPower").addEventListener("click", () => {
     if (!connected) return;
     stopAutomation();
-    safe(() => state?.on ? t.power(false) : t.start(cfg.mode, cfg[cfg.mode]));
+    safe(() => reason("ručně") && (state?.on ? t.power(false) : t.start(cfg.mode, cfg[cfg.mode])));
   });
 
   /* ----------------------------- Automatika ----------------------------- */
@@ -1409,12 +1475,12 @@ class Bridge {
       if (cab < cfg.frostTemp && !state.on && canRun() && Date.now() - autoLastCmd > 60e3) {
         frostActive = true; autoLastCmd = Date.now();
         alert("frost", "warn", "Mráz", `${cab} °C – zapínám topení`, 60);
-        await safe(() => t.start("level", Math.round(cfg.level || 5)));
+        await safe(() => reason("ochrana proti mrazu") && t.start("level", Math.round(cfg.level || 5)));
         return;
       }
       if (frostActive && cab >= cfg.frostTemp + 3) {
         frostActive = false;
-        if (!(cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled) && state.on) { log("mráz: už je teplo, vypínám"); await safe(() => t.power(false)); return; }
+        if (!(cfg.thEnabled || cfg.cyEnabled || cfg.winEnabled) && state.on) { log("mráz: už je teplo, vypínám"); await safe(() => reason("mráz – už je teplo") && t.power(false)); return; }
       }
     }
     // Plán
@@ -1427,7 +1493,7 @@ class Bridge {
       if (schedKey !== occ.key && canRun()) {
         schedKey = occ.key; store.set("schedKey", schedKey); autoLastCmd = Date.now();
         log(`plán: zapínám (${why})`);
-        await safe(() => t.start(m, v));
+        await safe(() => reason("plán " + occ.e.time + " (" + schedWhat(occ.e) + ")") && t.start(m, v));
       } else if (schedKey === occ.key && state.on && Date.now() - autoLastCmd > 15e3 &&
                  (m !== state.mode || (m === "level" ? state.level !== v : state.targetTemp !== v))) {
         autoLastCmd = Date.now(); log(`plán: nastavuji ${schedWhat(occ.e)}`);
@@ -1438,7 +1504,7 @@ class Bridge {
     if (schedKey && connected && state) {
       schedKey = null; store.set("schedKey", "");
       const d0 = autoDecide(Date.now());
-      if (state.on && !frostActive && !(d0.active && d0.want)) { autoLastCmd = Date.now(); log("plán: konec, vypínám"); await safe(() => t.power(false)); return; }
+      if (state.on && !frostActive && !(d0.active && d0.want)) { autoLastCmd = Date.now(); log("plán: konec, vypínám"); await safe(() => reason("konec plánu") && t.power(false)); return; }
     }
     const d = autoDecide(Date.now());
     if (d.active && d.want && !canRun()) d.want = false;
@@ -1460,7 +1526,7 @@ class Bridge {
     if (state.on === d.want || (!force && Date.now() - autoLastCmd < 60e3)) return;
     autoLastCmd = Date.now();
     log(`automatika: ${d.want ? "zapínám" : "vypínám"} (${d.why})`);
-    await safe(() => d.want ? t.start(...startArgs()) : t.power(false));
+    await safe(() => reason("automatika: " + d.why) && (d.want ? t.start(...startArgs()) : t.power(false)));
   }
   setInterval(() => { autoTick(); renderSchedDesc(); }, 15e3);
 
@@ -1486,24 +1552,52 @@ class Bridge {
       store.set("fuelLeft", String(fuelLeft));
     }
     if (burning && dtH) addStats(dtH, s.fuelRate * dtH);
+    trackRun(s, dtH, s.fuelRate * dtH);
     s.stats = statsSummary();
+    s.history = { days: stats.days, runs: runs.slice(-60), cur: curRun, price: price(), total: { ...stats.total, kc: kcOf(stats.total) } };
     lastFuelT = now;
     s.fuelLeft = Number.isFinite(fuelLeft) ? fuelLeft : null;
     checkAlerts(s);
   }
+  /* Historie zapnutí: každé zapnutí → záznam od–do, doba hoření, nafta, Kč a proč se zaplo / vyplo. */
+  let lastReason = { r: "", t: 0 };
+  function reason(r) { lastReason = { r, t: Date.now() }; return true; }
+  let runs = [], curRun = null;
+  try { runs = JSON.parse(store.get("runs", "[]")) || []; } catch {}
+  try { curRun = JSON.parse(store.get("curRun", "null")); } catch {}
+  function trackRun(s, dtH, litres) {
+    const now = Date.now();
+    if (curRun && curRun.last && now - curRun.last > 10 * 60e3 && !s.on) { curRun.end = curRun.last; }   // most byl dlouho mimo
+    if (s.on && !curRun) {
+      curRun = { start: now, why: now - lastReason.t < 180e3 ? lastReason.r : "topení samo / ovladač", h: 0, l: 0, kc: 0 };
+    }
+    if (curRun && s.on) {
+      if (dtH && (s.burning ?? s.on)) { curRun.h += dtH; curRun.l += litres; curRun.kc += litres * price(); }
+      curRun.last = now; store.set("curRun", JSON.stringify(curRun));
+    }
+    if (curRun && !s.on) {
+      curRun.end = curRun.end || now;
+      curRun.endWhy = lastReason.t > curRun.start + 5e3 && now - lastReason.t < 180e3 ? lastReason.r : "topení / ovladač";
+      runs.push(curRun); while (runs.length > 300) runs.shift();
+      store.set("runs", JSON.stringify(runs)); store.set("curRun", "null"); curRun = null;
+    }
+  }
+  const fmtKc = (kc) => `${Math.round(kc).toLocaleString("cs-CZ")} Kč`;
   /* Statistiky: hodiny hoření a odhad nafty po dnech (60 dní), od natankování a celkem. */
   let stats = { days: {}, refuel: { h: 0, l: 0 }, total: { h: 0, l: 0 } };
   try { Object.assign(stats, JSON.parse(store.get("stats", "{}"))); } catch {}
   const dayKey = (d) => d.toLocaleDateString("sv-SE");   // YYYY-MM-DD v místním čase
+  const price = () => Math.max(0, num(cfg.fuelPrice, 36));
+  const kcOf = (x) => x.kc ?? x.l * price();           // starší data bez Kč → dopočítat dnešní cenou
   function addStats(h, l) {
-    const k = dayKey(new Date()), d = stats.days[k] || (stats.days[k] = { h: 0, l: 0 });
-    for (const x of [d, stats.refuel, stats.total]) { x.h += h; x.l += l; }
+    const k = dayKey(new Date()), d = stats.days[k] || (stats.days[k] = { h: 0, l: 0, kc: 0 });
+    for (const x of [d, stats.refuel, stats.total]) { x.kc = kcOf(x) + l * price(); x.h += h; x.l += l; }
     const keys = Object.keys(stats.days).sort(); while (keys.length > 60) delete stats.days[keys.shift()];
     store.set("stats", JSON.stringify(stats));
   }
   function statsSummary() {
-    const sum = (n) => { let h = 0, l = 0; for (let i = 0; i < n; i++) { const d = stats.days[dayKey(new Date(Date.now() - i * 864e5))]; if (d) { h += d.h; l += d.l; } } return { h, l }; };
-    return { today: sum(1), week: sum(7), month: sum(30), refuel: { ...stats.refuel }, total: { ...stats.total } };
+    const sum = (n) => { let h = 0, l = 0, kc = 0; for (let i = 0; i < n; i++) { const d = stats.days[dayKey(new Date(Date.now() - i * 864e5))]; if (d) { h += d.h; l += d.l; kc += kcOf(d); } } return { h, l, kc }; };
+    return { today: sum(1), week: sum(7), month: sum(30), refuel: { ...stats.refuel, kc: kcOf(stats.refuel) }, total: { ...stats.total, kc: kcOf(stats.total) } };
   }
   function renderStats(st) {
     if (!st) return;
@@ -1512,7 +1606,7 @@ class Bridge {
     $("statBody").innerHTML = "";
     for (const [name, v] of rows) {
       const tr = document.createElement("tr");
-      for (const txt of [name, fmtH(v.h), v.l.toFixed(2) + " L"]) { const td = document.createElement("td"); td.textContent = txt; tr.append(td); }
+      for (const txt of [name, fmtH(v.h), v.l.toFixed(2) + " L", fmtKc(v.kc ?? v.l * price())]) { const td = document.createElement("td"); td.textContent = txt; tr.append(td); }
       $("statBody").append(tr);
     }
   }
@@ -1635,10 +1729,10 @@ class Bridge {
     const max = Math.max(...flameHist.map(h => h.c));
     if (steady && !nearTarget && s.step === 3 && max - s.caseTemp >= 60 && s.caseTemp < 120) {
       alert("flame", "bad", "Plamen zhasl", `těleso spadlo z ${Math.round(max)} na ${Math.round(s.caseTemp)} °C – možná došla nafta, vypínám`, 30);
-      stopAutomation(); safe(() => t.power(false)); flameHist.length = 0;
+      stopAutomation(); safe(() => reason("zhasl plamen") && t.power(false)); flameHist.length = 0;
     } else if (ignitions.length >= 2) {
       alert("ignite", "bad", "Opakované zapalování", `${ignitions.length}× se nepovedlo zapálit za 20 min – možná došla nafta nebo vzduch v palivu, vypínám`, 30);
-      stopAutomation(); safe(() => t.power(false)); ignitions.length = 0;
+      stopAutomation(); safe(() => reason("nepovedené zapalování") && t.power(false)); ignitions.length = 0;
     }
   }
   function checkAlerts(s) {
@@ -1646,7 +1740,7 @@ class Bridge {
     if (s.fuelLeft != null) {
       if (s.fuelLeft <= cfg.fuelStopL) {
         alert("fuelstop", "bad", "Dochází nafta", `zbývá ~${s.fuelLeft.toFixed(1)} L, topení vypínám`);
-        if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+        if (s.on) { stopAutomation(); safe(() => reason("hlídání (nafta / napětí / CO)") && t.power(false)); }
       } else if (s.fuelLeft <= cfg.fuelWarnL) alert("fuelwarn", "warn", "Málo nafty", `zbývá ~${s.fuelLeft.toFixed(1)} L (odhad)`, 120);
     }
     if (s.errorCode) alert("err" + s.errorCode, "bad", "Chyba topení", "E" + String(s.errorCode).padStart(2, "0"));
@@ -1656,12 +1750,12 @@ class Bridge {
         if (s.voltage < cfg.voltMin) alert("volt", "warn", "Slabé napájení", `${s.voltage.toFixed(1)} V – zkontroluj zdroj 230 V`, 60);
       } else if (s.voltage < cfg.voltOff) {
         alert("voltoff", "bad", "Vybitá baterie", `${s.voltage.toFixed(1)} V – topení vypínám, ať auto nastartuje`, 30);
-        if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+        if (s.on) { stopAutomation(); safe(() => reason("hlídání (nafta / napětí / CO)") && t.power(false)); }
       } else if (s.voltage < cfg.voltMin) alert("volt", "warn", "Slabá baterie", `${s.voltage.toFixed(1)} V`, 60);
     }
     if (s.co != null && s.co > cfg.coMax) {
       alert("co", "bad", "OXID UHELNATÝ", `${s.co} ppm – vyvětrej, topení vypínám`, 5);
-      if (s.on) { stopAutomation(); safe(() => t.power(false)); }
+      if (s.on) { stopAutomation(); safe(() => reason("hlídání (nafta / napětí / CO)") && t.power(false)); }
     }
   }
   // Most hlídá i ztrátu spojení s topením.
@@ -1689,6 +1783,7 @@ class Bridge {
         if (c.action === "refuel") return refuel(c.pct);
         if (c.action === "gauge") return gauge(c.pct);
         if (!connected) return;
+        reason("na dálku");
         if (c.action === "power") { if (c.on) await t.start(cfg.mode, cfg[cfg.mode]); else await t.power(false); }
         else if (c.action === "start") await t.start(c.mode, Number(c.value));
         else if (c.action === "mode") await t.setMode(c.mode);
